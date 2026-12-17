@@ -3,7 +3,7 @@
 Top-level application features are registered once in `lib/features.ts`. The shared
 menu applies active-route behavior to both the feature route and its nested routes.
 
-Registered features currently include Weather, Sudoku, and Rides. Rides appears in primary navigation at `/rides`; saved ride details use `/rides/{rideId}` and remain active under the same feature.
+Registered features currently include Weather, Sudoku, Rides, Finance, and Tasks. Finance appears once at `/finance`; its Bills workspace is embedded at `/finance#bills`, and bill details remain nested under `/finance/bills/{billId}`. The stable Finance feature ID is `bills` for compatibility with saved ordering preferences. Rides appears in primary navigation at `/rides`; saved ride details use `/rides/{rideId}` and remain active under the same feature.
 
 The road-cycling planner uses `/rides/routes` and saved route editors use
 `/rides/routes/{routeId}`. These are nested Rides experiences and do not add a

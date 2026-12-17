@@ -1,22 +1,11 @@
-import { Firestore } from '@google-cloud/firestore';
-import {
-  configureFirebaseAdminEmulators,
-  isFirebaseEmulatorEnvironment,
-  localFirebaseProjectId,
-} from '@/lib/firebase-environment';
+import "server-only";
 
-configureFirebaseAdminEmulators();
+import { getFirestore } from "firebase-admin/firestore";
 
-const db = new Firestore(
-  isFirebaseEmulatorEnvironment
-    ? { projectId: localFirebaseProjectId }
-    : {
-        projectId: process.env.GCP_PROJECT_ID,
-        credentials: {
-          client_email: process.env.GCP_CLIENT_EMAIL,
-          private_key: process.env.GCP_PRIVATE_KEY?.replace(/\\n/g, '\n'),
-        },
-      }
-);
+import { adminAuth } from "@/lib/firebase-admin";
+
+// Reuse the initialized Admin app so Auth and Firestore resolve the same project,
+// credentials, and emulator configuration in every environment.
+const db = getFirestore(adminAuth.app);
 
 export { db };

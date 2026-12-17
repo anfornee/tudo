@@ -33,6 +33,10 @@ Keep these concepts distinct when their behavior differs.
 
 ## Bills
 
+The existing monthly Bills experience is contained within the Finance page at
+`/finance#bills`; bill details use `/finance/bills/{billId}`. `/bills` remains a
+compatibility redirect rather than a separate top-level product destination.
+
 A recurring bill may contain fields such as:
 
 * Name

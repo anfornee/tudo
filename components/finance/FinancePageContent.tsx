@@ -21,6 +21,7 @@ import {
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { BillsPageContent } from "@/components/bills/BillsPageContent";
 import {
   AccountForm,
   accountTypeLabels,
@@ -150,7 +151,7 @@ function AccountCard({ account, onModal, onArchiveAccount, onArchiveBucket, busy
   </Card>;
 }
 
-export function FinancePageContent() {
+export function FinancePageContent({ userId }: { userId: string }) {
   const [overview, setOverview] = useState<FinanceOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -202,7 +203,7 @@ export function FinancePageContent() {
   }
 
   return <>
-    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold tracking-tight">Finance</h1><p className="mt-1 text-sm text-muted-foreground">Physical balances, virtual allocations, and upcoming funding readiness.</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" render={<Link href="/finance/income" />}>Income</Button><Button variant="outline" render={<Link href="/finance/paychecks" />}>Paycheck planner</Button><Button variant="outline" render={<Link href="/finance/obligations" />}><CalendarClock />Obligations</Button><Button variant="outline" render={<Link href="/bills" />}>Monthly bills</Button><Button variant="outline" onClick={() => void openModal({ kind: "snapshotExport" })}><Download />Export snapshot</Button><Button onClick={() => void openModal({ kind: "account" })}><Plus />Add account</Button></div></div>
+    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold tracking-tight">Finance</h1><p className="mt-1 text-sm text-muted-foreground">Physical balances, virtual allocations, and upcoming funding readiness.</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" render={<Link href="/finance/income" />}>Income</Button><Button variant="outline" render={<Link href="/finance/paychecks" />}>Paycheck planner</Button><Button variant="outline" render={<Link href="/finance/obligations" />}><CalendarClock />Obligations</Button><Button variant="outline" render={<Link href="/finance#bills" />}>Monthly bills</Button><Button variant="outline" onClick={() => void openModal({ kind: "snapshotExport" })}><Download />Export snapshot</Button><Button onClick={() => void openModal({ kind: "account" })}><Plus />Add account</Button></div></div>
     {message && <p role="status" className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">{message}</p>}
     {error && <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
     {loading ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <div key={index} className="h-32 animate-pulse rounded-4xl bg-muted" />)}</div> : overview && <>
@@ -213,6 +214,11 @@ export function FinancePageContent() {
       {overview.archivedAccounts.length > 0 && <details><summary className="cursor-pointer text-sm font-medium text-muted-foreground">Archived accounts ({overview.archivedAccounts.length})</summary><div className="mt-3 grid items-start gap-4 lg:grid-cols-2">{overview.archivedAccounts.map((account) => <AccountCard key={account.id} account={account} onModal={(next) => void openModal(next)} onArchiveAccount={archiveAccount} onArchiveBucket={archiveBucket} busy={busy} />)}</div></details>}
       <p className="text-right text-xs text-muted-foreground">Finance revision {overview.revision}{overview.updatedAt ? ` · Updated ${formattedDate(overview.updatedAt)}` : ""}</p>
     </>}
+
+    <section id="bills" className="scroll-mt-20 space-y-4 border-t pt-6">
+      <div><h2 className="text-xl font-semibold tracking-tight">Bills</h2><p className="mt-1 text-sm text-muted-foreground">Recurring monthly expenses, totals, and reminders.</p></div>
+      <BillsPageContent userId={userId} />
+    </section>
 
     {modal?.kind === "snapshotExport" && <FinanceModal title="Export financial snapshot" onClose={() => setModal(null)}><FinanceSnapshotExport /></FinanceModal>}
     {modal?.kind === "account" && <FinanceModal title={modal.account ? "Edit account" : "Add account"} onClose={() => setModal(null)}><AccountForm account={modal.account} busy={busy} onSubmit={async (value) => { if (modal.account) await perform(() => updateAccount(modal.account!.id, { name: value.name, type: value.type, isArchived: modal.account!.isArchived, expectedVersion: modal.account!.version }), "Account updated."); else await perform(() => createAccount(value), "Account added."); }} /></FinanceModal>}

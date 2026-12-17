@@ -8,7 +8,7 @@ export default async function FinancePage() {
   if (!user) redirect("/api/auth/logout");
   return (
     <main className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
-      <FinancePageContent />
+      <FinancePageContent userId={user.uid} />
     </main>
   );
 }

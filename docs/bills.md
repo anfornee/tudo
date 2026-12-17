@@ -1,6 +1,8 @@
 # Bills
 
-Bills are recurring monthly expenses stored at `users/{uid}/bills/{billId}`. A due day beyond the length of a month resolves to that month's final calendar day. Active bills alone contribute to UI totals, ordering, and reminders.
+Bills are recurring monthly expenses stored at `users/{uid}/bills/{billId}`. The Bills workspace is part of Finance at `/finance#bills`, and bill details use `/finance/bills/{billId}`. Legacy `/bills` URLs redirect into Finance. A due day beyond the length of a month resolves to that month's final calendar day. Active bills alone contribute to UI totals, ordering, and reminders.
+
+The top-level feature registry exposes one Finance destination. Its stable feature ID remains `bills` so existing dashboard and navigation ordering preferences continue to resolve without migration. The dashboard Finance card keeps the focused next-bill view and links to the Bills section in Finance.
 
 ## Reminders
 
@@ -20,4 +22,4 @@ while the authenticated app is in use. The endpoint removes tokens that Firebase
 reports as invalid and only marks a reminder delivered after at least one device
 accepts it.
 
-Deploy `firestore.rules` with the application. Users opt in from the Bills page, so the browser permission prompt is never shown on page load. iOS web push requires the app to be installed to the Home Screen.
+Deploy `firestore.rules` with the application. Users opt in from the Bills section of Finance, so the browser permission prompt is never shown on page load. Reminder notifications link to that section. iOS web push requires the app to be installed to the Home Screen.

@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
     if (!claimedDelivery) continue;
     let notificationWasDelivered = false;
     try {
-      const response = await adminMessaging.sendEachForMulticast({ tokens: tokenDocuments.map((item) => item.token), notification: { title, body }, data: { url: "/bills" }, webpush: { notification: { tag: `bills-${key}` } } });
+      const response = await adminMessaging.sendEachForMulticast({ tokens: tokenDocuments.map((item) => item.token), notification: { title, body }, data: { url: "/finance#bills" }, webpush: { notification: { tag: `bills-${key}` } } });
       const invalidTokenCodes = new Set([
         "messaging/invalid-registration-token",
         "messaging/registration-token-not-registered",

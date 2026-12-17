@@ -4,6 +4,10 @@ The dashboard aggregates features registered in `lib/features.ts` with
 `showOnDashboard: true`. The registry remains the source of truth for feature IDs,
 labels, routes, icons, and visibility.
 
+The Finance dashboard card retains the focused upcoming-bill presentation and
+links directly to the Bills section within `/finance`. Its persisted registry ID
+remains `bills` so existing feature-order preferences do not require migration.
+
 ## Feature ordering
 
 Authenticated users can reorder dashboard features using the grip at the far end

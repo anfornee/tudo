@@ -33,7 +33,7 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Dashboard", short_name: "Home", url: "/dashboard" },
       { name: "Weather", url: "/weather" },
-      { name: "Bills", url: "/bills" },
+      { name: "Finance", url: "/finance" },
     ],
   };
 }

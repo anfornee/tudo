@@ -24,10 +24,15 @@ export async function readFinanceJson(request: Request) {
 export function financeJsonError(error: unknown, operation: string) {
   const result = financeError(error);
   if (result.status >= 500) {
+    const providerCode = error && typeof error === "object" && "code" in error
+      && (typeof error.code === "string" || typeof error.code === "number")
+      ? String(error.code)
+      : null;
     console.error("Finance operation failed", {
       operation,
       code: result.code,
-      message: result.message,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      providerCode,
     });
   }
   return NextResponse.json({ error: result.message, code: result.code }, { status: result.status });

@@ -10,7 +10,7 @@ import { getBills } from "@/lib/bills/persistence";
 import type { Bill } from "@/lib/bills/types";
 import { formatCurrency, formatDueRelative, getNextBillOccurrence, sortBillsByUpcomingOccurrence } from "@/lib/bills/utils";
 
-export function UpcomingBillCard({ userId, bills: suppliedBills, loading: suppliedLoading, dragHandle, linkToBillsPage = false }: { userId?: string; bills?: Bill[]; loading?: boolean; dragHandle?: React.ReactNode; linkToBillsPage?: boolean }) {
+export function UpcomingBillCard({ userId, bills: suppliedBills, loading: suppliedLoading, dragHandle, title = "Upcoming bill", linkHref }: { userId?: string; bills?: Bill[]; loading?: boolean; dragHandle?: React.ReactNode; title?: string; linkHref?: string }) {
   const router = useRouter();
   const [loadedBills, setLoadedBills] = useState<Bill[]>([]);
   const [loading, setLoading] = useState(suppliedBills === undefined);
@@ -33,19 +33,19 @@ export function UpcomingBillCard({ userId, bills: suppliedBills, loading: suppli
   const sameDayCount = occurrence ? ordered.filter((item) => getNextBillOccurrence(item.dueDay).getTime() === occurrence.getTime()).length - 1 : 0;
   function move(direction: number) { setIndex(Math.max(0, Math.min(ordered.length - 1, safeIndex + direction))); }
   return <section className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm">
-    <div className="flex items-center justify-between gap-3 border-b px-5 py-3"><div className="flex items-center gap-2"><ReceiptText className="size-4 text-muted-foreground" /><h2 className="text-sm font-medium">Upcoming bill</h2></div><div className="flex items-center gap-1">{ordered.length > 1 && <span className="mr-1 text-xs text-muted-foreground">{safeIndex + 1} of {ordered.length}</span>}{dragHandle}</div></div>
+    <div className="flex items-center justify-between gap-3 border-b px-5 py-3"><div className="flex items-center gap-2"><ReceiptText className="size-4 text-muted-foreground" /><h2 className="text-sm font-medium">{title}</h2></div><div className="flex items-center gap-1">{ordered.length > 1 && <span className="mr-1 text-xs text-muted-foreground">{safeIndex + 1} of {ordered.length}</span>}{dragHandle}</div></div>
     <div
-      role={linkToBillsPage ? "link" : undefined}
-      tabIndex={linkToBillsPage ? 0 : undefined}
-      className={`min-h-36 touch-pan-y px-5 py-4 ${linkToBillsPage ? "cursor-pointer transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset" : ""}`}
+      role={linkHref ? "link" : undefined}
+      tabIndex={linkHref ? 0 : undefined}
+      className={`min-h-36 touch-pan-y px-5 py-4 ${linkHref ? "cursor-pointer transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset" : ""}`}
       onClick={() => {
         if (didSwipe.current) { didSwipe.current = false; return; }
-        if (linkToBillsPage) router.push("/bills");
+        if (linkHref) router.push(linkHref);
       }}
       onKeyDown={(event) => {
-        if (event.target === event.currentTarget && linkToBillsPage && (event.key === "Enter" || event.key === " ")) {
+        if (event.target === event.currentTarget && linkHref && (event.key === "Enter" || event.key === " ")) {
           event.preventDefault();
-          router.push("/bills");
+          router.push(linkHref);
         }
       }}
       onPointerDown={(event) => { startX.current = event.clientX; didSwipe.current = false; }}

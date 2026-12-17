@@ -225,7 +225,7 @@ export function DashboardFeatureGrid() {
                   <RideBlock dragHandle={dragHandle} />
                 )}
                 {featureId === "bills" && (
-                  <UpcomingBillCard dragHandle={dragHandle} linkToBillsPage />
+                  <UpcomingBillCard dragHandle={dragHandle} title="Finance" linkHref="/finance#bills" />
                 )}
                 {featureId === "tasks" && <TasksCard dragHandle={dragHandle} />}
               </div>
