@@ -1,0 +1,219 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "snapshotId": "00000000-0000-4000-8000-000000000001",
+    "generatedAt": "2026-12-23T17:00:00.000Z",
+    "financialAsOfDate": "2026-12-23",
+    "userTimeZone": "America/New_York",
+    "currency": "USD",
+    "monetaryRepresentation": {
+      "type": "integer_minor_units",
+      "minorUnitName": "cent",
+      "minorUnitsPerMajorUnit": 100
+    },
+    "requestedRange": {
+      "dateFrom": "2026-12-23",
+      "dateTo": "2027-01-22",
+      "recentHistoryFrom": "2026-11-23",
+      "includeArchived": false,
+      "maxItemsPerSection": 250
+    },
+    "financialStateVersion": 18,
+    "financialStateUpdatedAt": "2026-12-22T15:00:00.000Z",
+    "consistency": {
+      "strategy": "finance_revision_retry",
+      "attempts": 1,
+      "internallyConsistent": true
+    },
+    "coverage": {
+      "accounts": "supported",
+      "savingsBuckets": "supported",
+      "obligations": "supported",
+      "incomeSchedules": "supported",
+      "expectedIncome": "supported",
+      "receivedIncome": "supported",
+      "paycheckPlans": "supported",
+      "transactions": "unsupported",
+      "spendingAnalytics": "unsupported",
+      "budgets": "unsupported",
+      "debtDetails": "unsupported"
+    },
+    "truncatedSections": [],
+    "omittedSections": ["transactions", "spendingAnalytics", "budgets", "debtDetails"]
+  },
+  "summary": {
+    "actual": {
+      "totalCashAccountBalancesMinor": 200000,
+      "totalLiabilityBalancesMinor": 0,
+      "totalAllocatedFundsMinor": 131500,
+      "totalCommittedAllocationsMinor": 131500,
+      "totalDiscretionaryAllocationsMinor": 0,
+      "totalUnallocatedCashMinor": 68500,
+      "totalOverallocationDiscrepancyMinor": 0,
+      "recentReceivedIncomeMinor": 193100
+    },
+    "projected": {
+      "upcomingObligationTotalMinor": 227500,
+      "fundedObligationTotalMinor": 131500,
+      "remainingObligationFundingRequirementMinor": 96000,
+      "overdueObligationCount": 0,
+      "overdueObligationTotalMinor": 0,
+      "expectedUpcomingIncomeMinor": 193100
+    },
+    "interpretation": "Unallocated cash is not labeled safe discretionary spending. Expected income and proposed plans do not change actual balances or bucket allocations."
+  },
+  "accounts": [
+    {
+      "id": "example-checking",
+      "name": "Example checking",
+      "accountType": "checking",
+      "currentReconciledBalanceMinor": 200000,
+      "balanceAsOf": "2026-12-22T15:00:00.000Z",
+      "lastReconciliationAt": "2026-12-22T15:00:00.000Z",
+      "allocatedBalanceMinor": 131500,
+      "unallocatedBalanceMinor": 68500,
+      "allocationDiscrepancyMinor": 0,
+      "warnings": [],
+      "status": "active"
+    }
+  ],
+  "savingsBuckets": [
+    {
+      "id": "example-rent-bucket",
+      "name": "Example rent",
+      "associatedAccountId": "example-checking",
+      "purpose": "obligation",
+      "availabilityClass": "committed",
+      "currentAllocatedBalanceMinor": 131500,
+      "linkedObligationIds": ["example-rent"],
+      "targetAmountMinor": 227500,
+      "targetDate": "2027-01-15",
+      "status": "active"
+    }
+  ],
+  "obligations": [
+    {
+      "occurrenceId": "example-rent_2027-01-15",
+      "obligationId": "example-rent",
+      "name": "Example rent",
+      "category": "housing",
+      "expectedAmountMinor": 227500,
+      "actualPaymentAmountMinor": null,
+      "dueDate": "2027-01-15",
+      "associatedFundingBucketId": "example-rent-bucket",
+      "fundedAmountMinor": 131500,
+      "fundingShortfallMinor": 96000,
+      "fundingPercent": 57.8,
+      "paymentStatus": "expected",
+      "displayStatus": "upcoming",
+      "fundingStatus": "partially_funded",
+      "expectedPaychecksRemainingBeforeDeadline": 1,
+      "source": "projected_from_schedule",
+      "paymentFactEffect": "none"
+    }
+  ],
+  "income": {
+    "schedules": [
+      {
+        "id": "example-paycheck",
+        "name": "Example paycheck",
+        "expectedAmountMinor": 193100,
+        "destinationAccountId": "example-checking",
+        "recurrence": { "type": "one_time", "date": "2027-01-09" },
+        "startDate": "2027-01-09",
+        "endDate": null,
+        "status": "active"
+      }
+    ],
+    "expected": [
+      {
+        "occurrenceId": "example-paycheck_2027-01-09",
+        "scheduleId": "example-paycheck",
+        "name": "Example paycheck",
+        "scheduledDate": "2027-01-09",
+        "expectedDate": "2027-01-09",
+        "expectedAmountMinor": 193100,
+        "destinationAccountId": "example-checking",
+        "occurrenceStatus": "expected",
+        "manualDateOverride": false,
+        "manualAmountOverrideMinor": null,
+        "manualDestinationAccountOverride": false,
+        "source": "stored_occurrence"
+      }
+    ],
+    "received": [
+      {
+        "receiptId": "example-receipt",
+        "occurrenceId": "example-paycheck_2026-12-20",
+        "scheduleId": "example-paycheck",
+        "name": "Example paycheck",
+        "actualReceivedAmountMinor": 193100,
+        "actualReceiptDate": "2026-12-20",
+        "destinationAccountId": "example-checking",
+        "receiptStatus": "active",
+        "correctionOfReceiptId": null,
+        "balanceEffect": "record_only"
+      }
+    ]
+  },
+  "paycheckPlans": [
+    {
+      "id": "example-plan",
+      "associatedIncomeOccurrenceId": "example-paycheck_2027-01-09",
+      "planStatus": "planned",
+      "sourceType": "expected_income",
+      "incomeAmountMinor": 193100,
+      "incomeDate": "2027-01-09",
+      "depositAccountId": "example-checking",
+      "proposedAllocations": [
+        {
+          "lineId": "example-rent-line",
+          "type": "bucket_allocation",
+          "amountMinor": 96000,
+          "label": "Finish rent funding",
+          "bucketId": "example-rent-bucket",
+          "destinationAccountId": null,
+          "obligationOccurrenceId": "example-rent_2027-01-15",
+          "execution": "virtual_allocation",
+          "effectStatus": "proposed"
+        }
+      ],
+      "confirmedVirtualAllocationsMinor": 0,
+      "confirmedVirtualReleasesMinor": 0,
+      "externalTransferIntentionsMinor": 0,
+      "externalSpendingCommitmentsMinor": 0,
+      "remainingUnallocatedIncomeMinor": 97100,
+      "projectedDepositAccountUnallocatedMinor": 97100,
+      "fundingPreview": {
+        "basis": "current_financial_state",
+        "obligationCountImproved": 1,
+        "projectedRemainingRequirementMinor": 0
+      },
+      "createdAt": "2026-12-22T15:00:00.000Z",
+      "updatedAt": "2026-12-22T15:00:00.000Z",
+      "plannedAt": "2026-12-22T15:00:00.000Z",
+      "confirmedAt": null
+    }
+  ],
+  "warnings": [
+    {
+      "code": "received_income_balance_reconciliation_unknown",
+      "severity": "info",
+      "section": "receivedIncome",
+      "entityId": null,
+      "message": "Received-income facts are record-only; the snapshot cannot establish whether account reconciliation reflects each deposit."
+    }
+  ],
+  "limitations": [
+    {
+      "code": "no_general_transaction_history",
+      "section": "transactions",
+      "description": "Tudo does not yet store a comprehensive normalized transaction ledger."
+    },
+    {
+      "code": "no_spending_analytics",
+      "section": "spendingAnalytics",
+      "description": "Category spending and budget-versus-actual analytics are unavailable; obligation totals are projections, not spending totals."
+    }
+  ]
+}

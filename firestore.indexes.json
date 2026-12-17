@@ -1,5 +1,22 @@
 {
-  "indexes": [],
+  "indexes": [
+    {
+      "collectionGroup": "financeAccountReconciliations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "accountId", "order": "ASCENDING" },
+        { "fieldPath": "reconciledAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "financeAllocationEvents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "bucketId", "order": "ASCENDING" },
+        { "fieldPath": "effectiveAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
   "fieldOverrides": [
     {
       "collectionGroup": "privateIntegrations",

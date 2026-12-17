@@ -36,8 +36,8 @@ export const appFeatures = [
   },
   {
     id: "bills",
-    label: "Bills",
-    href: "/bills",
+    label: "Finance",
+    href: "/finance",
     icon: ReceiptText,
     showInNav: true,
     showOnDashboard: true,
