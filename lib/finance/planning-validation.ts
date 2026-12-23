@@ -18,6 +18,7 @@ import type {
 
 type UnknownRecord = Record<string, unknown>;
 const identifierPattern = /^[A-Za-z0-9_-]{1,128}$/;
+const maximumPlanningRangeDays = 732;
 
 function record(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -232,6 +233,9 @@ export function parsePlanningRange(url: string) {
   const dateTo = date(params.get("to"), "to") as string;
   const timeZone = text(params.get("timeZone"), "timeZone", 100) as string;
   if (!isValidTimeZone(timeZone)) throw new FinanceError("Time zone is invalid.", 400, "invalid_time_zone");
-  if (calendarDayDifference(dateFrom, dateTo) > 366) throw new FinanceError("Date range cannot exceed 366 days.", 400, "invalid_date_range");
+  if (dateFrom > dateTo) throw new FinanceError("Date range is invalid.", 400, "invalid_date_range");
+  if (calendarDayDifference(dateFrom, dateTo) > maximumPlanningRangeDays) {
+    throw new FinanceError(`Date range cannot exceed ${maximumPlanningRangeDays} days.`, 400, "invalid_date_range");
+  }
   return { asOfDate, dateFrom, dateTo, timeZone };
 }
