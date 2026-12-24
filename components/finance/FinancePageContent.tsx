@@ -32,6 +32,7 @@ import {
 } from "@/components/finance/FinanceForms";
 import { FinanceModal } from "@/components/finance/FinanceModal";
 import { FinanceSnapshotExport } from "@/components/finance/FinanceSnapshotExport";
+import { OpeningImport } from "./OpeningImport";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -63,6 +64,7 @@ type ModalState =
   | { kind: "move"; account: AccountOverview; bucket: FinanceBucket }
   | { kind: "accountHistory"; account: AccountOverview }
   | { kind: "bucketHistory"; bucket: FinanceBucket }
+  | { kind: "opening" }
   | { kind: "snapshotExport" };
 
 type HistoryState =
@@ -220,6 +222,8 @@ export function FinancePageContent({ userId }: { userId: string }) {
       <BillsPageContent userId={userId} />
     </section>
 
+    <Button variant="outline" onClick={() => void openModal({ kind: "opening" })}>Import opening buckets</Button>
+    {modal?.kind === "opening" && <FinanceModal title="Import opening buckets" onClose={() => setModal(null)}><OpeningImport busy={busy} apply={action => perform(action, "Opening buckets imported.")} /></FinanceModal>}
     {modal?.kind === "snapshotExport" && <FinanceModal title="Export financial snapshot" onClose={() => setModal(null)}><FinanceSnapshotExport /></FinanceModal>}
     {modal?.kind === "account" && <FinanceModal title={modal.account ? "Edit account" : "Add account"} onClose={() => setModal(null)}><AccountForm account={modal.account} busy={busy} onSubmit={async (value) => { if (modal.account) await perform(() => updateAccount(modal.account!.id, { name: value.name, type: value.type, isArchived: modal.account!.isArchived, expectedVersion: modal.account!.version }), "Account updated."); else await perform(() => createAccount(value), "Account added."); }} /></FinanceModal>}
     {modal?.kind === "reconcile" && <FinanceModal title={`Reconcile ${modal.account.name}`} onClose={() => setModal(null)}><ReconciliationForm account={modal.account} busy={busy} onSubmit={(value) => perform(() => reconcileAccount(modal.account.id, { ...value, expectedVersion: modal.account.version }), "Balance reconciled.")} /></FinanceModal>}

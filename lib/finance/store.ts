@@ -27,7 +27,7 @@ import type {
 const schemaVersion = 1;
 const currency = "USD" as const;
 
-function nowTimestamp() {
+export function nowTimestamp() {
   return new Date();
 }
 
@@ -75,7 +75,7 @@ function persistedTimeZone(value: unknown) {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
-function nextState(transaction: Transaction, snapshot: DocumentSnapshot) {
+export function nextState(transaction: Transaction, snapshot: DocumentSnapshot) {
   const revision = snapshot.exists && Number.isSafeInteger(snapshot.data()?.revision)
     ? snapshot.data()?.revision as number
     : 0;

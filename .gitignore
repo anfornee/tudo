@@ -44,3 +44,4 @@ firestore-debug.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+/orlando-opening-2026-12-24.json
