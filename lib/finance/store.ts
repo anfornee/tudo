@@ -1,5 +1,4 @@
 import {
-  FieldValue,
   type DocumentData,
   type DocumentSnapshot,
   type Firestore,
@@ -27,6 +26,10 @@ import type {
 
 const schemaVersion = 1;
 const currency = "USD" as const;
+
+function nowTimestamp() {
+  return new Date();
+}
 
 function userCollection(database: Firestore, userId: string, name: string) {
   return database.collection("users").doc(userId).collection(name);
@@ -81,7 +84,7 @@ function nextState(transaction: Transaction, snapshot: DocumentSnapshot) {
     currency,
     timeZone: persistedTimeZone(snapshot.data()?.timeZone),
     revision: revision + 1,
-    updatedAt: FieldValue.serverTimestamp(),
+    updatedAt: nowTimestamp(),
   }, { merge: true });
 }
 
@@ -211,7 +214,7 @@ export async function createFinanceAccount(database: Firestore, userId: string, 
     ]);
     if (account.exists) return { accountId: account.id, alreadyApplied: true };
     if (reconciliation.exists) throw new FinanceError("Account operation is inconsistent.", 409, "operation_conflict");
-    const now = FieldValue.serverTimestamp();
+    const now = nowTimestamp();
     transaction.create(accountRef, {
       name: input.name,
       type: input.type,
@@ -276,7 +279,7 @@ export async function updateFinanceAccount(
       type: input.type,
       isArchived: input.isArchived,
       version: input.expectedVersion + 1,
-      updatedAt: FieldValue.serverTimestamp(),
+      updatedAt: nowTimestamp(),
     });
     nextState(transaction, state);
     return { accountId, version: input.expectedVersion + 1 };
@@ -305,7 +308,7 @@ export async function reconcileFinanceAccount(
     if (current.isArchived === true) throw new FinanceError("Archived accounts cannot be reconciled.", 409, "account_archived");
     const previousBalanceMinor = assertMinorUnits(current.currentBalanceMinor);
     const differenceMinor = assertMinorUnits(input.reconciledBalanceMinor - previousBalanceMinor);
-    const now = FieldValue.serverTimestamp();
+    const now = nowTimestamp();
     transaction.create(reconciliationRef, {
       accountId,
       previousBalanceMinor,
@@ -342,7 +345,7 @@ export async function createFinanceBucket(database: Firestore, userId: string, i
     const accountData = requireDocument(account, "Account");
     if (accountData.isArchived === true) throw new FinanceError("Buckets cannot be added to an archived account.", 409, "account_archived");
     if (!isAssetAccount({ type: accountData.type })) throw new FinanceError("Buckets require a cash asset account.", 409, "invalid_bucket_account");
-    const now = FieldValue.serverTimestamp();
+    const now = nowTimestamp();
     transaction.create(bucketRef, {
       accountId: input.accountId,
       name: input.name,
@@ -392,7 +395,7 @@ export async function updateFinanceBucket(
       targetDate: input.targetDate,
       isArchived: input.isArchived,
       version: input.expectedVersion + 1,
-      updatedAt: FieldValue.serverTimestamp(),
+      updatedAt: nowTimestamp(),
     });
     nextState(transaction, state);
     return { bucketId, version: input.expectedVersion + 1 };
@@ -435,7 +438,7 @@ export async function adjustFinanceBucket(database: Firestore, userId: string, i
         throw new FinanceError("This account does not have enough unallocated money.", 409, "insufficient_unallocated_funds");
       }
     }
-    const now = FieldValue.serverTimestamp();
+    const now = nowTimestamp();
     transaction.update(bucketRef, {
       currentAllocatedMinor: next,
       version: input.expectedBucketVersion + 1,
@@ -504,7 +507,7 @@ export async function moveFinanceBucketAllocation(
     if (input.amountMinor > sourceAmount) {
       throw new FinanceError("The source bucket does not have enough allocated money.", 409, "insufficient_bucket_allocation");
     }
-    const now = FieldValue.serverTimestamp();
+    const now = nowTimestamp();
     transaction.update(sourceRef, {
       currentAllocatedMinor: sourceAmount - input.amountMinor,
       version: input.expectedSourceVersion + 1,

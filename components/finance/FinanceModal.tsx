@@ -20,7 +20,7 @@ export function FinanceModal({ title, children, onClose }: {
       <div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-lg shrink-0 overflow-y-auto overscroll-contain rounded-4xl border bg-card p-5 shadow-xl">
         <div className="mb-5 flex items-center justify-between gap-3">
           <h2 id="finance-dialog-title" className="text-lg font-semibold">{title}</h2>
-          <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}><X /></Button>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}><X /></Button>
         </div>
         {children}
       </div>

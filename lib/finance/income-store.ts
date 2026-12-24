@@ -1,5 +1,4 @@
 import {
-  FieldValue,
   type DocumentData,
   type DocumentSnapshot,
   type Firestore,
@@ -25,6 +24,10 @@ import type {
 
 const currency = "USD" as const;
 
+function nowTimestamp() {
+  return new Date();
+}
+
 function collection(database: Firestore, userId: string, name: string) {
   return database.collection("users").doc(userId).collection(name);
 }
@@ -33,14 +36,18 @@ function stateReference(database: Firestore, userId: string) {
   return collection(database, userId, "financeState").doc("current");
 }
 
+function persistedTimeZone(value: unknown) {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
 function nextState(transaction: Transaction, snapshot: DocumentSnapshot, timeZone?: string) {
   const revision = snapshot.exists && Number.isSafeInteger(snapshot.data()?.revision) ? Number(snapshot.data()?.revision) : 0;
   transaction.set(snapshot.ref, {
     schemaVersion: 1,
     currency,
-    timeZone: timeZone ?? snapshot.data()?.timeZone ?? null,
+    timeZone: timeZone ?? persistedTimeZone(snapshot.data()?.timeZone),
     revision: revision + 1,
-    updatedAt: FieldValue.serverTimestamp(),
+    updatedAt: nowTimestamp(),
   }, { merge: true });
 }
 
@@ -161,7 +168,7 @@ export async function createIncomeSchedule(database: Firestore, userId: string, 
     const [existing, state] = await Promise.all([transaction.get(reference), transaction.get(stateRef)]);
     if (existing.exists) return { scheduleId: reference.id, alreadyApplied: true };
     await requireDestinationAccount(transaction, database, userId, input.destinationAccountId);
-    const now = FieldValue.serverTimestamp();
+    const now = nowTimestamp();
     transaction.create(reference, { ...scheduleWrite(input), isActive: true, version: 1, createdAt: now, updatedAt: now });
     nextState(transaction, state, input.timeZone);
     return { scheduleId: reference.id, alreadyApplied: false };
@@ -189,7 +196,7 @@ export async function updateIncomeSchedule(
     const futureSchedule = new Set(generateIncomeOccurrenceDates(
       input.recurrence, input.startDate, input.endDate, input.effectiveDate, lastDate,
     ));
-    const now = FieldValue.serverTimestamp();
+    const now = nowTimestamp();
     transaction.update(reference, {
       ...scheduleWrite(input), isActive: input.isActive, version: input.expectedVersion + 1, updatedAt: now,
     });
@@ -250,7 +257,7 @@ export async function materializeIncomeOccurrences(
       let count = 0;
       chunk.forEach((definition, index) => {
         if (snapshots[index].exists) return;
-        const now = FieldValue.serverTimestamp();
+        const now = nowTimestamp();
         transaction.create(references[index], {
           scheduleId: definition.schedule.id,
           sourceName: definition.schedule.name,
@@ -356,7 +363,7 @@ export async function updateIncomeOccurrence(
     const current = requireDocument(occurrence, "Income occurrence");
     requireVersion(occurrence, input.expectedVersion);
     if (current.status === "received") throw new FinanceError("Correct the received-income record instead.", 409, "income_received");
-    const update: DocumentData = { version: input.expectedVersion + 1, updatedAt: FieldValue.serverTimestamp() };
+    const update: DocumentData = { version: input.expectedVersion + 1, updatedAt: nowTimestamp() };
     if (input.action === "override") {
       if (current.status !== "expected" || !input.expectedDate || !input.expectedAmountMinor || !input.destinationAccountId) {
         throw new FinanceError("Expected date, amount, and account are required for an override.", 400, "invalid_income_override");
@@ -385,7 +392,7 @@ export async function updateIncomeOccurrence(
       previousStatus: current.status,
       nextStatus: update.status ?? current.status,
       note: input.note,
-      createdAt: FieldValue.serverTimestamp(),
+      createdAt: nowTimestamp(),
     });
     nextState(transaction, state);
     return { occurrenceId, version: input.expectedVersion + 1, alreadyApplied: false };
@@ -429,7 +436,7 @@ async function recordReceipt(
         status: "corrected", correctedByReceiptId: receiptRef.id,
       });
     }
-    const now = FieldValue.serverTimestamp();
+    const now = nowTimestamp();
     transaction.create(receiptRef, {
       occurrenceId,
       scheduleId: current.scheduleId,

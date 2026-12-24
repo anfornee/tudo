@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { FinanceModal } from "@/components/finance/FinanceModal";
 import { ObligationForm, OverrideAmountForm, PaymentForm } from "@/components/finance/ObligationForms";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -116,7 +116,7 @@ export function ObligationsPageContent() {
 
   const findTemplate = (item: ObligationFundingView) => data?.obligations.find((obligation) => obligation.id === item.obligationId);
   return <div className="space-y-6">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight">Obligations</h1><p className="mt-1 text-sm text-muted-foreground">Upcoming deadlines, payment facts, and deterministic funding readiness.</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" render={<Link href="/finance" />}>Finance overview</Button><Button variant="outline" render={<Link href="/finance/paychecks" />}>Paycheck planner</Button><Button variant="outline" onClick={() => void openMigration()}><FileSearch />Migrate bills</Button><Button onClick={() => setModal({ kind: "obligation" })}><Plus />Add obligation</Button></div></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight">Obligations</h1><p className="mt-1 text-sm text-muted-foreground">Upcoming deadlines, payment facts, and deterministic funding readiness.</p></div><div className="flex flex-wrap gap-2"><Link href="/finance" className={buttonVariants({ variant: "outline" })}>Finance overview</Link><Link href="/finance/paychecks" className={buttonVariants({ variant: "outline" })}>Paycheck planner</Link><Button variant="outline" onClick={() => void openMigration()}><FileSearch />Migrate bills</Button><Button onClick={() => setModal({ kind: "obligation" })}><Plus />Add obligation</Button></div></div>
     {message && <p role="status" className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">{message}</p>}
     {error && <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
     {data && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Metric label="Upcoming total" value={formatMinorCurrency(data.metrics.upcomingTotalMinor)} detail={`${data.metrics.unpaidCount} unpaid occurrences`} /><Metric label="Funded" value={formatMinorCurrency(data.metrics.fundedAmountMinor)} detail="Assigned once across shared buckets" /><Metric label="Funding required" value={formatMinorCurrency(data.metrics.remainingFundingMinor)} detail="Unfunded amount in this view" warning={data.metrics.remainingFundingMinor > 0} /><Metric label="Overdue" value={String(data.metrics.overdueCount)} detail={`${data.metrics.dueWithin7DaysCount} due within 7 days`} warning={data.metrics.overdueCount > 0} /></div>}

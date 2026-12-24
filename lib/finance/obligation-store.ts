@@ -1,5 +1,4 @@
 import {
-  FieldValue,
   type DocumentData,
   type DocumentSnapshot,
   type Firestore,
@@ -30,6 +29,10 @@ import type {
 
 const currency = "USD" as const;
 
+function nowTimestamp() {
+  return new Date();
+}
+
 function userCollection(database: Firestore, userId: string, name: string) {
   return database.collection("users").doc(userId).collection(name);
 }
@@ -51,7 +54,7 @@ function nextState(transaction: Transaction, snapshot: DocumentSnapshot, timeZon
     currency,
     timeZone: timeZone ?? persistedTimeZone(snapshot.data()?.timeZone),
     revision: currentRevision + 1,
-    updatedAt: FieldValue.serverTimestamp(),
+    updatedAt: nowTimestamp(),
   }, { merge: true });
 }
 
@@ -223,7 +226,7 @@ export async function createFinanceObligation(database: Firestore, userId: strin
     const [existing, state] = await Promise.all([transaction.get(reference), transaction.get(stateRef)]);
     if (existing.exists) return { obligationId: existing.id, alreadyApplied: true };
     await validateRelationships(transaction, database, userId, input.accountId, input.fundingBucketId);
-    const now = FieldValue.serverTimestamp();
+    const now = nowTimestamp();
     transaction.create(reference, {
       ...obligationWrite(input),
       isActive: true,
@@ -254,7 +257,7 @@ export async function updateFinanceObligation(
     requireDocument(obligation, "Obligation");
     requireVersion(obligation, input.expectedVersion);
     await validateRelationships(transaction, database, userId, input.accountId, input.fundingBucketId);
-    const now = FieldValue.serverTimestamp();
+    const now = nowTimestamp();
     const lastExistingDate = occurrences.docs.reduce((latest, item) => {
       const dueDate = String(item.data().dueDate);
       return dueDate > latest ? dueDate : latest;
@@ -332,7 +335,7 @@ export async function materializeObligationOccurrences(
       chunk.forEach((definition, index) => {
         if (snapshots[index].exists) return;
         const { obligation, dueDate } = definition;
-        const now = FieldValue.serverTimestamp();
+        const now = nowTimestamp();
         transaction.create(references[index], {
         obligationId: obligation.id,
         obligationName: obligation.name,
@@ -443,7 +446,7 @@ export async function updateObligationOccurrence(
     const current = requireDocument(occurrence, "Obligation occurrence");
     requireVersion(occurrence, input.expectedVersion);
     const previousStatus = current.status;
-    const update: DocumentData = { version: input.expectedVersion + 1, updatedAt: FieldValue.serverTimestamp() };
+    const update: DocumentData = { version: input.expectedVersion + 1, updatedAt: nowTimestamp() };
     if (input.action === "record_payment") {
       if (current.status !== "expected") throw new FinanceError("Only an unpaid occurrence can be recorded as paid.", 409, "invalid_status");
       if (input.actualPaymentMinor === null || input.paidDate === null) throw new FinanceError("Payment amount and date are required.", 400, "invalid_payment");
@@ -481,7 +484,7 @@ export async function updateObligationOccurrence(
       actualPaymentMinor: input.actualPaymentMinor,
       paidDate: input.paidDate,
       note: input.note,
-      createdAt: FieldValue.serverTimestamp(),
+      createdAt: nowTimestamp(),
     });
     nextState(transaction, state);
     return { occurrenceId, version: input.expectedVersion + 1, alreadyApplied: false };
@@ -496,7 +499,7 @@ function exactLegacyMinor(value: unknown) {
   return rounded;
 }
 
-export function coerceLegacyTimestampForWrite(value: unknown, fallback: FieldValue) {
+export function coerceLegacyTimestampForWrite(value: unknown, fallback: Date) {
   if (value === null || value === undefined) return fallback;
   if (value instanceof Date && Number.isFinite(value.valueOf())) return value;
   if (typeof value === "string" || typeof value === "number") {
@@ -562,7 +565,7 @@ export async function migrateLegacyBills(
         if (obligation.exists) return;
         const amountMinor = exactLegacyMinor(billData.amount);
         if (amountMinor === null) throw new FinanceError("Legacy amount is invalid.", 409, "invalid_legacy_bill");
-        const now = FieldValue.serverTimestamp();
+        const now = nowTimestamp();
         const createdAt = coerceLegacyTimestampForWrite(billData.createdAt, now);
         const updatedAt = coerceLegacyTimestampForWrite(billData.updatedAt, now);
         transaction.create(obligationRef, {
