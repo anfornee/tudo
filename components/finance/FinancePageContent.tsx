@@ -3,7 +3,9 @@
 import {
   AlertTriangle,
   Archive,
+  ArrowLeft,
   ArrowRightLeft,
+  ChevronRight,
   Banknote,
   CalendarClock,
   CreditCard,
@@ -153,7 +155,36 @@ function AccountCard({ account, onModal, onArchiveAccount, onArchiveBucket, busy
   </Card>;
 }
 
-export function FinancePageContent({ userId }: { userId: string }) {
+function AccountSnapshot({ account }: { account: AccountOverview }) {
+  const liability = account.type === "credit_card";
+  const Icon = liability ? CreditCard : Landmark;
+  const count = account.buckets.filter(bucket => !bucket.isArchived).length;
+  return (
+    <Link href={`/finance/accounts/${encodeURIComponent(account.id)}`}
+      className="group min-w-0 rounded-2xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+      <div className="flex items-center gap-3">
+        <Icon className="size-5 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate font-semibold">{account.name}</h3>
+          <p className="text-xs text-muted-foreground">{accountTypeLabels[account.type]}{!liability && ` · ${count} ${count === 1 ? "bucket" : "buckets"}`}</p>
+        </div>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+      </div>
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-2 tabular-nums">
+        <div>
+          <p className="text-xs text-muted-foreground">{liability ? "Amount owed" : "Balance"}</p>
+          <p className="text-xl font-semibold">{formatMinorCurrency(account.currentBalanceMinor)}</p>
+        </div>
+        {!liability && <div className={account.isOverallocated ? "text-destructive" : "text-right"}>
+          <p className="text-xs">{account.isOverallocated ? "Overallocated" : "Unallocated"}</p>
+          <p className="font-semibold">{formatMinorCurrency(Math.abs(account.unallocatedMinor))}</p>
+        </div>}
+      </div>
+    </Link>
+  );
+}
+
+export function FinancePageContent({ userId, accountId }: { userId: string; accountId?: string }) {
   const [overview, setOverview] = useState<FinanceOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -204,23 +235,33 @@ export function FinancePageContent({ userId }: { userId: string }) {
     await perform(() => updateBucket(bucket.id, { name: bucket.name, purpose: bucket.purpose, availabilityClass: bucket.availabilityClass, targetAmount: bucket.targetAmountMinor === null ? "" : (bucket.targetAmountMinor / 100).toFixed(2), targetDate: bucket.targetDate ?? "", isArchived, expectedVersion: bucket.version }), isArchived ? "Bucket archived." : "Bucket restored.", false);
   }
 
+  const account = overview?.accounts.find(item => item.id === accountId)
+    ?? overview?.archivedAccounts.find(item => item.id === accountId);
+
   return <>
-    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold tracking-tight">Finance</h1><p className="mt-1 text-sm text-muted-foreground">Physical balances, virtual allocations, and upcoming funding readiness.</p></div><div className="flex flex-wrap gap-2"><Link href="/finance/income" className={buttonVariants({ variant: "outline" })}>Income</Link><Link href="/finance/paychecks" className={buttonVariants({ variant: "outline" })}>Paycheck planner</Link><Link href="/finance/obligations" className={buttonVariants({ variant: "outline" })}><CalendarClock />Obligations</Link><Link href="/finance#bills" className={buttonVariants({ variant: "outline" })}>Monthly bills</Link><Button variant="outline" onClick={() => void openModal({ kind: "opening" })}>Import snapshot</Button><Button variant="outline" onClick={() => void openModal({ kind: "snapshotExport" })}><Download />Export snapshot</Button><Button onClick={() => void openModal({ kind: "account" })}><Plus />Add account</Button></div></div>
+    {accountId ? <Link href="/finance#accounts" className={buttonVariants({ variant: "outline" })}><ArrowLeft />All accounts</Link> : <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold tracking-tight">Finance</h1><p className="mt-1 text-sm text-muted-foreground">Physical balances, virtual allocations, and upcoming funding readiness.</p></div><div className="flex flex-wrap gap-2"><Link href="/finance/income" className={buttonVariants({ variant: "outline" })}>Income</Link><Link href="/finance/paychecks" className={buttonVariants({ variant: "outline" })}>Paycheck planner</Link><Link href="/finance/obligations" className={buttonVariants({ variant: "outline" })}><CalendarClock />Obligations</Link><Link href="/finance#bills" className={buttonVariants({ variant: "outline" })}>Monthly bills</Link><Button variant="outline" onClick={() => void openModal({ kind: "opening" })}>Import snapshot</Button><Button variant="outline" onClick={() => void openModal({ kind: "snapshotExport" })}><Download />Export snapshot</Button><Button onClick={() => void openModal({ kind: "account" })}><Plus />Add account</Button></div></div>}
     {message && <p role="status" className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">{message}</p>}
     {error && <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
     {loading ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <div key={index} className="h-32 animate-pulse rounded-4xl bg-muted" />)}</div> : overview && <>
+      {accountId ? (
+        account ? <section className="space-y-3">
+          <h1 className="sr-only">{account.name} account details</h1>
+          <AccountCard account={account} onModal={(next) => void openModal(next)} onArchiveAccount={archiveAccount} onArchiveBucket={archiveBucket} busy={busy} />
+        </section> : <p role="alert">Account unavailable.</p>
+      ) : <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><SummaryCard title="Cash balances" amount={overview.totals.cashBalanceMinor} description="Physical checking, savings, cash, and wallet balances" icon={Banknote} /><SummaryCard title="Allocated" amount={overview.totals.allocatedMinor} description="Virtual bucket money already assigned a purpose" icon={PiggyBank} /><SummaryCard title="Unallocated" amount={overview.totals.unallocatedMinor} description="Physical cash not currently assigned to a bucket" icon={WalletCards} warning={overview.totals.unallocatedMinor < 0} /><SummaryCard title="Credit cards" amount={overview.totals.liabilityBalanceMinor} description="Liabilities shown separately from cash assets" icon={CreditCard} /></div>
       <Card size="sm"><CardHeader className="grid-cols-[1fr_auto]"><div><CardTitle>Upcoming obligations</CardTitle><CardDescription>{overview.obligationMetrics.unpaidCount} unpaid · {overview.obligationMetrics.overdueCount} overdue · {overview.obligationMetrics.dueWithin7DaysCount} due within 7 days</CardDescription></div><Link href="/finance/obligations" className={buttonVariants({ variant: "outline", size: "sm" })}>View all</Link></CardHeader><CardContent><div className="grid gap-3 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">Expected</p><p className="text-xl font-semibold tabular-nums">{formatMinorCurrency(overview.obligationMetrics.upcomingTotalMinor)}</p></div><div><p className="text-xs text-muted-foreground">Funded once</p><p className="text-xl font-semibold tabular-nums">{formatMinorCurrency(overview.obligationMetrics.fundedAmountMinor)}</p></div><div><p className="text-xs text-muted-foreground">Still required</p><p className={`text-xl font-semibold tabular-nums ${overview.obligationMetrics.remainingFundingMinor > 0 ? "text-amber-700 dark:text-amber-300" : ""}`}>{formatMinorCurrency(overview.obligationMetrics.remainingFundingMinor)}</p></div></div>{overview.upcomingObligations.length > 0 && <div className="mt-4 divide-y border-t">{overview.upcomingObligations.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 py-3 text-sm"><div className="min-w-0"><p className="truncate font-medium">{item.obligationName}</p><p className="text-xs text-muted-foreground">Due {item.dueDate} · {item.fundingStatus.replaceAll("_", " ")}</p></div><p className="shrink-0 font-semibold tabular-nums">{formatMinorCurrency(item.expectedAmountMinor)}</p></div>)}</div>}</CardContent></Card>
       {overview.warnings.length > 0 && <div className="space-y-2">{overview.warnings.map((warning) => <div key={`${warning.code}-${warning.accountId}`} className="flex gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><p>{warning.message} Difference: {formatMinorCurrency(warning.amountMinor)}.</p></div>)}</div>}
-      <section className="space-y-3"><div><h2 className="text-lg font-semibold">Accounts and buckets</h2><p className="text-sm text-muted-foreground">Allocations divide an account balance; they never add to it.</p></div>{overview.accounts.length ? <div className="grid items-start gap-4 lg:grid-cols-2">{overview.accounts.map((account) => <AccountCard key={account.id} account={account} onModal={(next) => void openModal(next)} onArchiveAccount={archiveAccount} onArchiveBucket={archiveBucket} busy={busy} />)}</div> : <Card size="sm"><CardContent className="py-10 text-center"><Landmark className="mx-auto size-8 text-muted-foreground" /><p className="mt-3 font-medium">Add your first financial account</p><p className="mt-1 text-sm text-muted-foreground">Start with the balance currently shown by your bank or wallet.</p><Button className="mt-4" onClick={() => void openModal({ kind: "account" })}><Plus />Add account</Button></CardContent></Card>}</section>
-      {overview.archivedAccounts.length > 0 && <details><summary className="cursor-pointer text-sm font-medium text-muted-foreground">Archived accounts ({overview.archivedAccounts.length})</summary><div className="mt-3 grid items-start gap-4 lg:grid-cols-2">{overview.archivedAccounts.map((account) => <AccountCard key={account.id} account={account} onModal={(next) => void openModal(next)} onArchiveAccount={archiveAccount} onArchiveBucket={archiveBucket} busy={busy} />)}</div></details>}
+      <section id="accounts" className="scroll-mt-20 space-y-3"><div><h2 className="text-lg font-semibold">Accounts and buckets</h2><p className="text-sm text-muted-foreground">Allocations divide an account balance; they never add to it.</p></div>{overview.accounts.length ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{overview.accounts.map((account) => <AccountSnapshot key={account.id} account={account} />)}</div> : <Card size="sm"><CardContent className="py-10 text-center"><Landmark className="mx-auto size-8 text-muted-foreground" /><p className="mt-3 font-medium">Add your first financial account</p><p className="mt-1 text-sm text-muted-foreground">Start with the balance currently shown by your bank or wallet.</p><Button className="mt-4" onClick={() => void openModal({ kind: "account" })}><Plus />Add account</Button></CardContent></Card>}</section>
+      {overview.archivedAccounts.length > 0 && <details><summary className="cursor-pointer text-sm font-medium text-muted-foreground">Archived accounts ({overview.archivedAccounts.length})</summary><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{overview.archivedAccounts.map((account) => <AccountSnapshot key={account.id} account={account} />)}</div></details>}
       <p className="text-right text-xs text-muted-foreground">Finance revision {overview.revision}{overview.updatedAt ? ` · Updated ${formattedDate(overview.updatedAt)}` : ""}</p>
+      </>}
     </>}
 
-    <section id="bills" className="scroll-mt-20 space-y-4 border-t pt-6">
+    {!accountId && <section id="bills" className="scroll-mt-20 space-y-4 border-t pt-6">
       <div><h2 className="text-xl font-semibold tracking-tight">Bills</h2><p className="mt-1 text-sm text-muted-foreground">Recurring monthly expenses, totals, and reminders.</p></div>
       <BillsPageContent userId={userId} />
-    </section>
+    </section>}
 
     {modal?.kind === "opening" && <FinanceModal title="Import snapshot" onClose={() => setModal(null)}><OpeningImport busy={busy} apply={action => perform(action, "Opening buckets imported.")} /></FinanceModal>}
     {modal?.kind === "snapshotExport" && <FinanceModal title="Export financial snapshot" onClose={() => setModal(null)}><FinanceSnapshotExport /></FinanceModal>}

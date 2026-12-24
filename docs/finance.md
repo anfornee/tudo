@@ -37,6 +37,13 @@ The existing monthly Bills experience is contained within the Finance page at
 `/finance#bills`; bill details use `/finance/bills/{billId}`. `/bills` remains a
 compatibility redirect rather than a separate top-level product destination.
 
+At `/finance#accounts`, each account card shows its balance or amount owed.
+Asset cards also show the active bucket count and unallocated cash or shortfall.
+Select a card to open `/finance/accounts/[accountId]` for reconciliation, history,
+account settings, and bucket management. Links use the stable account ID so
+renaming an account preserves its URL. Archived accounts are accessible from
+the Archived accounts section. **All accounts** returns to the overview.
+
 A recurring bill may contain fields such as:
 
 * Name
