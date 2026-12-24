@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatMinorCurrency as money } from "@/lib/finance/money";
 import type { parseOpening } from "@/lib/finance/opening-import";
+import type { importAllocations } from "@/lib/finance/allocation-import";
 
 async function submit(body: string, confirm = false) {
   const response = await fetch("/api/finance/opening", {
@@ -13,7 +14,7 @@ async function submit(body: string, confirm = false) {
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Import failed.");
-  return data as ReturnType<typeof parseOpening> & { accountName: string };
+  return data as (ReturnType<typeof parseOpening> & { accountName: string }) | Awaited<ReturnType<typeof importAllocations>>;
 }
 
 export function OpeningImport({ busy, apply }: { busy: boolean; apply: (action: () => Promise<unknown>) => Promise<void> }) {
@@ -38,11 +39,22 @@ export function OpeningImport({ busy, apply }: { busy: boolean; apply: (action: 
   }
 
   return <div className="space-y-4 text-sm">
-    <p>Import Savings buckets from a Tudo v1 snapshot or opening buckets JSON. Requires one matching Savings account with no buckets. Only the allocations and bill links shown here will be added.</p>
-    <input aria-label="Opening JSON file" className="w-full" type="file" accept=".json" disabled={reading || busy}
+    <p>Choose an allocation update for existing buckets, or a snapshot or opening file for an empty Savings account.</p>
+    <input aria-label="Opening JSON file" className="w-full min-w-0 truncate rounded-lg text-muted-foreground file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary file:px-4 file:text-sm file:font-medium file:text-primary-foreground hover:file:bg-primary/80 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50" type="file" accept=".json" disabled={reading || busy}
       onChange={event => void read(event.target.files?.[0])} />
     {error && <p role="alert">{error}</p>}
-    {preview && <>
+    {preview && "changes" in preview.data && <>
+      <p>Confirm only after your bank balances match the amounts on the right. Tudo records balances and bucket increases. Make transfers separately.</p>
+      <div className="max-h-[45dvh] space-y-4 overflow-auto">
+        {preview.data.changes.map(account => <section key={account.name}>
+          <strong>{account.name} · {money(account.before)} → {money(account.after)}</strong>
+          {account.additions.map(row => <p key={row.name}>{row.name} {row.create && "(new)"} +{money(row.amountMinor)} → {money(row.amount)}</p>)}
+          <p>Free after allocation · {money(account.free)}</p>
+        </section>)}
+      </div>
+      <Button disabled={busy} onClick={() => void apply(() => submit(preview.body, true))}>Confirm reconciled balances and allocations</Button>
+    </>}
+    {preview && "buckets" in preview.data && <>
       <p>{preview.data.accountName} · {money(preview.data.total)} assigned · {money(preview.data.balanceMinor - preview.data.total)} free</p>
       <ul className="max-h-[40dvh] divide-y overflow-auto">
         {preview.data.buckets.map(row => <li className="py-2" key={row.name}>

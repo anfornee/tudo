@@ -1,6 +1,7 @@
 import { db } from "@/lib/firestore";
 import { financeJsonError, readFinanceJson, requireFinanceUser, requireSameOrigin } from "@/lib/finance/http";
 import { importOpening } from "@/lib/finance/opening-import";
+import { importAllocations } from "@/lib/finance/allocation-import";
 import { validateFinancialSnapshot } from "@/lib/finance/snapshot-validation";
 import { FinanceError } from "@/lib/finance/errors";
 
@@ -10,6 +11,9 @@ export async function POST(request: Request) {
     const user = await requireFinanceUser();
     const file = await readFinanceJson(request);
     const apply = request.headers.get("X-Tudo-Opening") === "confirm";
+    if (file && typeof file === "object" && "format" in file && file.format === "tudo-allocation-v1") {
+      return Response.json(await importAllocations(db, user.uid, file, apply));
+    }
     if (validateFinancialSnapshot(file)) {
       const accounts = file.accounts.filter(a => a.accountType === "savings" && a.status === "active");
       const buckets = file.savingsBuckets.filter(b => b.status === "active");
