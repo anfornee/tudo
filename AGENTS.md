@@ -95,6 +95,22 @@ Avoid solving mobile layout issues with brittle device-specific offsets.
 
 ### Components
 
+#### Form and modal buttons
+
+The shared Base UI `Button` defaults to `type="button"`. Set the type explicitly
+on form and dialog actions so their intent is visible at the call site.
+
+* Use `<Button type="submit">Save</Button>` for the primary form action.
+  Keep validation and saving in the form's `onSubmit` so clicking and pressing
+  Enter follow the same path. Disable submission while saving.
+* Use `type="button"` for open, close, cancel, and other independent actions.
+  Use a link for navigation.
+* If a dialog footer sits outside the form, associate its submit button with
+  the form using `form="matching-form-id"`.
+
+Verify that clicking Save and pressing Enter in a valid text field each submit
+once, invalid input blocks saving, and closing the dialog never submits.
+
 Prefer:
 
 * Small reusable components
