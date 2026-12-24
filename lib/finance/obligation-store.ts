@@ -38,6 +38,10 @@ function stateReference(database: Firestore, userId: string) {
   return userCollection(database, userId, "financeState").doc("current");
 }
 
+function persistedTimeZone(value: unknown) {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
 function nextState(transaction: Transaction, snapshot: DocumentSnapshot, timeZone?: string) {
   const currentRevision = snapshot.exists && Number.isSafeInteger(snapshot.data()?.revision)
     ? snapshot.data()?.revision as number
@@ -45,7 +49,7 @@ function nextState(transaction: Transaction, snapshot: DocumentSnapshot, timeZon
   transaction.set(snapshot.ref, {
     schemaVersion: 1,
     currency,
-    timeZone: timeZone ?? snapshot.data()?.timeZone ?? null,
+    timeZone: timeZone ?? persistedTimeZone(snapshot.data()?.timeZone),
     revision: currentRevision + 1,
     updatedAt: FieldValue.serverTimestamp(),
   }, { merge: true });

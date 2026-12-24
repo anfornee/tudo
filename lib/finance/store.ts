@@ -68,6 +68,10 @@ function requireVersion(snapshot: DocumentSnapshot, expectedVersion: number) {
   }
 }
 
+function persistedTimeZone(value: unknown) {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
 function nextState(transaction: Transaction, snapshot: DocumentSnapshot) {
   const revision = snapshot.exists && Number.isSafeInteger(snapshot.data()?.revision)
     ? snapshot.data()?.revision as number
@@ -75,7 +79,7 @@ function nextState(transaction: Transaction, snapshot: DocumentSnapshot) {
   transaction.set(snapshot.ref, {
     schemaVersion,
     currency,
-    timeZone: snapshot.data()?.timeZone ?? null,
+    timeZone: persistedTimeZone(snapshot.data()?.timeZone),
     revision: revision + 1,
     updatedAt: FieldValue.serverTimestamp(),
   }, { merge: true });
