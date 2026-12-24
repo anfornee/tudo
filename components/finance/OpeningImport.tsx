@@ -27,7 +27,7 @@ export function OpeningImport({ busy, apply }: { busy: boolean; apply: (action: 
     if (!file) return;
     setReading(true);
     try {
-      if (file.size > 64000) throw new Error("Choose an opening file under 64 KB.");
+      if (file.size > 2000000) throw new Error("Choose a file under 2 MB.");
       const body = await file.text();
       setPreview({ body, data: await submit(body) });
     } catch (err) {
@@ -38,7 +38,7 @@ export function OpeningImport({ busy, apply }: { busy: boolean; apply: (action: 
   }
 
   return <div className="space-y-4 text-sm">
-    <p>Choose a Tudo opening buckets v1 JSON file for an empty savings account. This assigns existing cash and links unpaid and future bills. Account balances stay the same.</p>
+    <p>Import Savings buckets from a Tudo v1 snapshot or opening buckets JSON. Requires one matching Savings account with no buckets. Only the allocations and bill links shown here will be added.</p>
     <input aria-label="Opening JSON file" className="w-full" type="file" accept=".json" disabled={reading || busy}
       onChange={event => void read(event.target.files?.[0])} />
     {error && <p role="alert">{error}</p>}
@@ -47,6 +47,7 @@ export function OpeningImport({ busy, apply }: { busy: boolean; apply: (action: 
       <ul className="max-h-[40dvh] divide-y overflow-auto">
         {preview.data.buckets.map(row => <li className="py-2" key={row.name}>
           <div className="flex justify-between gap-2"><strong>{row.name}</strong>{money(row.amountMinor)}</div>
+          <p>{String(row.purpose)} · {String(row.availabilityClass)} {row.targetAmountMinor !== null && money(row.targetAmountMinor)} {row.targetDate}</p>
           <p className="text-muted-foreground">{row.obligations.map(link => link.name).join(", ")}</p>
         </li>)}
       </ul>

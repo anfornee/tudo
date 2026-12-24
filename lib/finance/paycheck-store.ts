@@ -447,6 +447,8 @@ export async function getPaycheckPlanningContext(
     getIncomeReadModel(database, userId, options),
     getObligationReadModel(database, userId, {
       ...options,
+      // Keep recent receipts selectable while including a full year of upcoming bills and overdue items.
+      dateFrom: options.asOfDate,
       category: null,
       includeCompleted: true,
     }),

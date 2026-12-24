@@ -378,7 +378,7 @@ export interface PaycheckPlanLineDraft {
   obligationOccurrenceId: string | null;
 }
 
-export function loadPaycheckPlanningContext(horizonDays = 180) {
+export function loadPaycheckPlanningContext(horizonDays = 366) {
   const context = financeDateContext(horizonDays);
   return request<PaycheckPlanningContext>(`/api/finance/paycheck-plans?${rangeQuery({
     ...context,

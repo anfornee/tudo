@@ -1,6 +1,8 @@
 import type { Firestore } from "@google-cloud/firestore";
 import { FinanceError } from "./errors.ts";
 import { nextState, nowTimestamp } from "./store.ts";
+import { bucketPurposes, bucketAvailabilityClasses } from "./types.ts";
+import { assertCalendarDate } from "./obligation-dates.ts";
 
 function check(condition: unknown): asserts condition {
   if (!condition) throw new FinanceError("Invalid opening file or changed financial data. Check the latest snapshot.", 409, "opening_conflict");
@@ -34,7 +36,15 @@ export function parseOpening(value: unknown) {
       ids.add(link.id);
       return { id: link.id, name: link.name };
     });
-    return { name, amountMinor: row.amountMinor, obligations };
+    const purpose = "purpose" in row ? row.purpose : row.obligations.length ? "obligation" : "other";
+    const availabilityClass = "availabilityClass" in row ? row.availabilityClass : row.obligations.length ? "committed" : "discretionary";
+    check(bucketPurposes.some(item => item === purpose) && bucketAvailabilityClasses.some(item => item === availabilityClass));
+    const targetAmountMinor = "targetAmountMinor" in row ? row.targetAmountMinor : null;
+    check(targetAmountMinor === null || (typeof targetAmountMinor === "number" && Number.isSafeInteger(targetAmountMinor) && targetAmountMinor >= 0));
+    const targetDate = "targetDate" in row ? row.targetDate : null;
+    check(targetDate === null || typeof targetDate === "string");
+    if (targetDate !== null) assertCalendarDate(targetDate);
+    return { name, amountMinor: row.amountMinor, obligations, purpose, availabilityClass, targetAmountMinor, targetDate };
   });
   check(ids.size <= 60 && total <= value.balanceMinor);
   return { accountId: value.accountId, revision: value.revision, balanceMinor: value.balanceMinor, total, buckets };
@@ -67,9 +77,9 @@ export async function importOpening(db: Firestore, uid: string, file: unknown, a
       if (!apply) continue;
 
         tx.create(ref, {
-          accountId: account.id, name: row.name, purpose: row.obligations.length ? "obligation" : "other",
-          availabilityClass: row.obligations.length ? "committed" : "discretionary",
-          currentAllocatedMinor: row.amountMinor, targetAmountMinor: null, targetDate: null,
+          accountId: account.id, name: row.name, purpose: row.purpose,
+          availabilityClass: row.availabilityClass,
+          currentAllocatedMinor: row.amountMinor, targetAmountMinor: row.targetAmountMinor, targetDate: row.targetDate,
           isArchived: false, version: 1, createdAt: now, updatedAt: now,
         });
         if (row.amountMinor) tx.create(user.collection("financeAllocationEvents").doc(ref.id), {
