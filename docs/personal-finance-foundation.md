@@ -985,7 +985,8 @@ Use an idempotent, reversible migration:
    recording `legacyBillId`.
 5. Map `dueDay` to a monthly day-of-month rule with the existing month-end policy.
 6. Preserve name, category, autopay, subscription, notification, active state, and
-   original timestamps.
+   original timestamps when they deserialize cleanly; fall back to server
+   timestamps for malformed legacy timestamp values.
 7. Generate future occurrences from the cutover date. Do not fabricate historical
    payment or funding status; legacy history is unknown.
 8. Verify counts, totals, due dates, and dashboard/reminder results before cutover.

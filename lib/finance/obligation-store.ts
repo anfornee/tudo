@@ -492,6 +492,20 @@ function exactLegacyMinor(value: unknown) {
   return rounded;
 }
 
+export function coerceLegacyTimestampForWrite(value: unknown, fallback: FieldValue) {
+  if (value === null || value === undefined) return fallback;
+  if (value instanceof Date && Number.isFinite(value.valueOf())) return value;
+  if (typeof value === "string" || typeof value === "number") {
+    const parsed = new Date(value);
+    return Number.isFinite(parsed.valueOf()) ? parsed : fallback;
+  }
+  if (value && typeof value === "object" && "toDate" in value && typeof value.toDate === "function") {
+    const parsed = (value.toDate as () => unknown)();
+    return parsed instanceof Date && Number.isFinite(parsed.valueOf()) ? parsed : fallback;
+  }
+  return fallback;
+}
+
 export async function previewLegacyBillMigration(database: Firestore, userId: string) {
   const [bills, obligations] = await Promise.all([
     userCollection(database, userId, "bills").get(),
@@ -545,6 +559,8 @@ export async function migrateLegacyBills(
         const amountMinor = exactLegacyMinor(billData.amount);
         if (amountMinor === null) throw new FinanceError("Legacy amount is invalid.", 409, "invalid_legacy_bill");
         const now = FieldValue.serverTimestamp();
+        const createdAt = coerceLegacyTimestampForWrite(billData.createdAt, now);
+        const updatedAt = coerceLegacyTimestampForWrite(billData.updatedAt, now);
         transaction.create(obligationRef, {
           name: String(billData.name).trim(),
           category: billData.category,
@@ -564,8 +580,8 @@ export async function migrateLegacyBills(
           notes: null,
           legacyBillId: item.legacyBillId,
           version: 1,
-          createdAt: billData.createdAt ?? now,
-          updatedAt: billData.updatedAt ?? now,
+          createdAt,
+          updatedAt,
         });
         nextState(transaction, state, options.timeZone);
       });
