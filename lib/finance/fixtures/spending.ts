@@ -1,4 +1,4 @@
-import type { SpendingCategory, SpendingEntry, SpendingRange } from "../spending";
+import type { PaymentAccount, SpendingCategory, SpendingEntry, SpendingRange } from "../spending";
 
 const categories = [
   { name: "Food", archived: false },
@@ -8,6 +8,7 @@ const categories = [
 ] satisfies SpendingCategory[];
 
 type Scenario = {
+  accounts?: readonly PaymentAccount[];
   id: string;
   title: string;
   referenceDate: string;
@@ -30,6 +31,31 @@ function scenario(id: string, title: string, from: string, to: string,
 const start = "2024-02-01";
 const end = "2024-02-29";
 const returns = [entry("2023-12-31", 6000, "Home"), entry("2024-01-01", 2000, "Home", "refund")];
+
+export const exampleAccounts: readonly PaymentAccount[] = [
+  { id: "checking", name: "Checking", currentBalanceMinor: 50000, type: "checking", isArchived: false },
+  { id: "cash", name: "Cash", currentBalanceMinor: 1000, type: "cash", isArchived: false },
+  { id: "card", name: "Card", currentBalanceMinor: 8000, type: "credit_card", isArchived: false },
+  { id: "archived", name: "Old savings", currentBalanceMinor: 500, type: "savings", isArchived: true },
+];
+
+export const postingCases = [
+  { id: "unlinked", title: "Link an unposted expense", accountId: "", posted: false, effect: 0, balance: 50000 },
+  { id: "legacy", title: "Historical reference only", accountId: "checking", posted: false, effect: 0, balance: 50000 },
+  { id: "posted", title: "Movies from checking", accountId: "checking", posted: true, effect: -2000, balance: 48000 },
+  { id: "overdraft", title: "Cash below zero", accountId: "cash", posted: true, effect: -2000, balance: -1000 },
+  { id: "credit", title: "Card purchase", accountId: "card", posted: true, effect: 2000, balance: 10000 },
+  { id: "activity", title: "Checking after a separate deposit", accountId: "checking", posted: true, effect: -2000, balance: 53000 },
+].map(({ id, title, accountId, posted, effect, balance }): Scenario => {
+  const base = scenario(id, title, start, end, [
+    { ...entry(start, 2000, "Entertainment"), accountId, postedAccountId: posted ? accountId : "",
+      effectMinor: effect, description: "Movies" },
+  ], { count: 1, expenses: 2000, refunds: 0, net: 2000, byCategory: { Entertainment: 2000 } });
+  const accounts = exampleAccounts.map(item => item.id === (accountId || "checking")
+    ? { ...item, currentBalanceMinor: balance } : item);
+  return { ...base, accounts, input: { ...base.input,
+    categories: [...base.input.categories, { name: "Entertainment", archived: false }] } };
+});
 
 export const spendingSuite = {
   domain: "finance.spending",
@@ -62,5 +88,6 @@ export const spendingSuite = {
     scenario("volume", "2,000 purchases", start, end,
       Array.from({ length: 2000 }, (_, i) => entry(i % 2 ? start : end, 125, i % 2 ? "Food" : "Transit")),
       { count: 2000, expenses: 250000, refunds: 0, net: 250000, byCategory: { Food: 125000, Transit: 125000 } }),
+    ...postingCases,
   ],
 };

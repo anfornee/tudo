@@ -224,6 +224,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /users/{userId}/financeSpendingDeletions/{entryId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+    }
+
     match /users/{userId}/financeSpending/{entryId} {
       allow read: if request.auth != null && request.auth.uid == userId;
       allow write: if false;

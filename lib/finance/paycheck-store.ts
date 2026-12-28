@@ -110,7 +110,7 @@ function receiptFromData(id: string, data: DocumentData): FinanceIncomeReceipt {
     status: data.status,
     correctionOfReceiptId: typeof data.correctionOfReceiptId === "string" ? data.correctionOfReceiptId : null,
     correctedByReceiptId: typeof data.correctedByReceiptId === "string" ? data.correctedByReceiptId : null,
-    balanceEffect: "record_only",
+    balanceEffect: data.balanceEffect === "deposit" ? "deposit" : "record_only",
     createdAt: timestampIso(data.createdAt),
   };
 }

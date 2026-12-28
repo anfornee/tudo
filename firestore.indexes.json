@@ -1,6 +1,24 @@
 {
   "indexes": [
     {
+      "collectionGroup": "financeIncomeReceipts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "destinationAccountId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "balanceEffect", "order": "ASCENDING" },
+        { "fieldPath": "actualDate", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "financeSpending",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "accountId", "order": "ASCENDING" },
+        { "fieldPath": "date", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "financeAccountReconciliations",
       "queryScope": "COLLECTION",
       "fields": [

@@ -34,6 +34,7 @@ import {
   MoveAllocationForm,
   ReconciliationForm,
 } from "@/components/finance/FinanceForms";
+import { SpendingPageContent } from "./SpendingPageContent";
 import { FinanceModal } from "@/components/finance/FinanceModal";
 import { FinanceSnapshotExport } from "@/components/finance/FinanceSnapshotExport";
 import { OpeningImport } from "./OpeningImport";
@@ -148,7 +149,7 @@ function AccountCard({ account, onModal, onArchiveAccount, onArchiveBucket, busy
       {account.isOverallocated && <div className="mb-3 flex gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><p>Allocations exceed the physical balance by {formatMinorCurrency(Math.abs(account.unallocatedMinor))}. Release allocation or reconcile the discrepancy.</p></div>}
       <div className="flex flex-wrap gap-2 pb-3">
         {!account.isArchived && <Button size="sm" onClick={() => onModal({ kind: "reconcile", account })}><RefreshCw />Reconcile</Button>}
-        <Button size="sm" variant="outline" onClick={() => onModal({ kind: "accountHistory", account })}><History />History</Button>
+        <Button size="sm" variant="outline" onClick={() => onModal({ kind: "accountHistory", account })}><History />Reconciliations</Button>
         <Button size="sm" variant="ghost" onClick={() => onModal({ kind: "account", account })}><Pencil />Edit</Button>
         <Button size="sm" variant="ghost" disabled={busy || (!account.isArchived && account.buckets.some((bucket) => !bucket.isArchived || bucket.currentAllocatedMinor !== 0))} onClick={() => void onArchiveAccount(account, !account.isArchived)}>{account.isArchived ? <RotateCcw /> : <Archive />}{account.isArchived ? "Restore" : "Archive"}</Button>
       </div>
@@ -254,6 +255,7 @@ export function FinancePageContent({ userId, accountId }: { userId: string; acco
         account ? <section className="space-y-3">
           <h1 className="sr-only">{account.name} account details</h1>
           <AccountCard account={account} onModal={(next) => void openModal(next)} onArchiveAccount={archiveAccount} onArchiveBucket={archiveBucket} busy={busy} />
+          <SpendingPageContent key={account.id} accountId={account.id} onChanged={load} />
         </section> : <p role="alert">Account unavailable.</p>
       ) : <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><SummaryCard title="Cash balances" amount={overview.totals.cashBalanceMinor} description="Physical checking, savings, cash, and wallet balances" icon={Banknote} /><SummaryCard title="Allocated" amount={overview.totals.allocatedMinor} description="Virtual bucket money already assigned a purpose" icon={PiggyBank} /><SummaryCard title="Unallocated" amount={overview.totals.unallocatedMinor} description="Physical cash not currently assigned to a bucket" icon={WalletCards} warning={overview.totals.unallocatedMinor < 0} /><SummaryCard title="Credit cards" amount={overview.totals.liabilityBalanceMinor} description="Liabilities shown separately from cash assets" icon={CreditCard} /></div>

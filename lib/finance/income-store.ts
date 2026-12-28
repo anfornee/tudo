@@ -1,3 +1,5 @@
+import { accountFromDocument, writeBalanceChanges } from "./store.ts";
+import { depositChanges } from "./income-deposits.ts";
 import {
   type DocumentData,
   type DocumentSnapshot,
@@ -9,11 +11,12 @@ import {
 import { FinanceError } from "./errors.ts";
 import { generateIncomeOccurrenceDates, incomeOccurrenceDocumentId } from "./income-dates.ts";
 import { assertMinorUnits } from "./money.ts";
-import { addCalendarDays, calendarDayDifference } from "./obligation-dates.ts";
+import { assertCalendarDate, addCalendarDays, calendarDayDifference } from "./obligation-dates.ts";
 import type {
   CorrectIncomeReceiptInput,
   CreateIncomeScheduleInput,
   FinanceIncomeOccurrence,
+  FinanceAccount,
   FinanceIncomeReceipt,
   FinanceIncomeSchedule,
   IncomeReadModel,
@@ -129,7 +132,7 @@ function receiptFromDocument(snapshot: QueryDocumentSnapshot | DocumentSnapshot)
     status: data.status,
     correctionOfReceiptId: optionalText(data.correctionOfReceiptId),
     correctedByReceiptId: optionalText(data.correctedByReceiptId),
-    balanceEffect: "record_only",
+    balanceEffect: data.balanceEffect === "deposit" ? "deposit" : "record_only",
     createdAt: timestampIso(data.createdAt),
   } as FinanceIncomeReceipt;
 }
@@ -399,6 +402,20 @@ export async function updateIncomeOccurrence(
   });
 }
 
+export async function readAccountDeposits(database: Firestore, userId: string, accountId: string, from: string, to: string) {
+  const result = await collection(database, userId, "financeIncomeReceipts")
+    .where("destinationAccountId", "==", accountId)
+    .where("status", "==", "active")
+    .where("balanceEffect", "==", "deposit")
+    .where("actualDate", ">=", assertCalendarDate(from))
+    .where("actualDate", "<=", assertCalendarDate(to))
+    .orderBy("actualDate", "desc").limit(50).get();
+  return result.docs.map(doc => {
+    const { id, sourceName, actualAmountMinor, actualDate } = receiptFromDocument(doc);
+    return { id, sourceName, actualAmountMinor, actualDate };
+  });
+}
+
 async function recordReceipt(
   database: Firestore,
   userId: string,
@@ -406,6 +423,9 @@ async function recordReceipt(
   input: RecordIncomeReceiptInput | CorrectIncomeReceiptInput,
 ) {
   const occurrenceRef = collection(database, userId, "financeIncomeOccurrences").doc(occurrenceId);
+  if (input.postToAccount !== undefined && typeof input.postToAccount !== "boolean") {
+    throw new FinanceError("Invalid deposit selection.", 400, "invalid_income_posting");
+  }
   const receiptRef = collection(database, userId, "financeIncomeReceipts").doc(input.operationId);
   const stateRef = stateReference(database, userId);
   return database.runTransaction(async (transaction) => {
@@ -419,17 +439,48 @@ async function recordReceipt(
       ...(previousReceiptRef ? [transaction.get(previousReceiptRef)] : []),
     ]);
     const [occurrence, existing, state, previousReceipt] = reads;
-    if (existing.exists) return { receiptId: existing.id, alreadyApplied: true, balanceEffect: "record_only" as const };
+    if (existing.exists) {
+      const applied = receiptFromDocument(existing);
+      if (applied.occurrenceId !== occurrenceId || applied.destinationAccountId !== input.destinationAccountId ||
+          applied.actualAmountMinor !== input.actualAmountMinor || applied.actualDate !== input.actualDate || applied.notes !== input.notes ||
+          applied.correctionOfReceiptId !== ("previousReceiptId" in input ? input.previousReceiptId : null) ||
+          (applied.balanceEffect === "deposit") !== (input.postToAccount === true)) {
+        throw new FinanceError("This confirmation ID was already used.", 409, "duplicate_receipt");
+      }
+      return { receiptId: existing.id, alreadyApplied: true, balanceEffect: applied.balanceEffect };
+    }
     const current = requireDocument(occurrence, "Income occurrence");
     requireVersion(occurrence, input.expectedOccurrenceVersion);
-    await requireDestinationAccount(transaction, database, userId, input.destinationAccountId);
+    const destination = await requireDestinationAccount(transaction, database, userId, input.destinationAccountId);
     const correction = "previousReceiptId" in input;
     if (!correction && current.status !== "expected") {
       throw new FinanceError("Only expected income can be recorded as received.", 409, "invalid_status");
     }
+    const prior = previousReceipt?.exists ? receiptFromDocument(previousReceipt) : undefined;
+    const balanceEffect = input.postToAccount === true ? "deposit" : "record_only";
+    const accounts: FinanceAccount[] = [];
+    if (balanceEffect === "deposit") accounts.push(accountFromDocument(destination));
+    if (prior?.balanceEffect === "deposit") {
+      if (input.postToAccount === undefined) {
+        throw new FinanceError("Refresh before correcting this deposit.", 409, "stale_income_receipt");
+      }
+      if (!accounts.some(account => account.id === prior.destinationAccountId)) {
+        accounts.push(accountFromDocument(await requireDestinationAccount(transaction, database, userId, prior.destinationAccountId)));
+      }
+    }
+    if (accounts.some(account => account.currency !== "USD")) {
+      throw new FinanceError("Choose a USD account.", 409, "invalid_income_account");
+    }
+    let changes: ReturnType<typeof depositChanges<FinanceAccount>>;
+    try {
+      changes = depositChanges(accounts, prior, { ...input, balanceEffect });
+    } catch (cause) {
+      throw new FinanceError(cause instanceof Error ? cause.message : "Invalid deposit.", 400, "invalid_deposit");
+    }
     if (correction) {
       const previous = requireDocument(previousReceipt as DocumentSnapshot, "Previous income receipt");
-      if (current.status !== "received" || current.receiptId !== input.previousReceiptId || previous.status !== "active") {
+      if (previous.occurrenceId !== occurrenceId || current.status !== "received" ||
+          current.receiptId !== input.previousReceiptId || previous.status !== "active") {
         throw new FinanceError("The income receipt changed. Refresh and try again.", 409, "stale_income_receipt");
       }
       transaction.update((previousReceipt as DocumentSnapshot).ref, {
@@ -437,6 +488,7 @@ async function recordReceipt(
       });
     }
     const now = nowTimestamp();
+    writeBalanceChanges(transaction, database, userId, now, changes);
     transaction.create(receiptRef, {
       occurrenceId,
       scheduleId: current.scheduleId,
@@ -448,7 +500,7 @@ async function recordReceipt(
       status: "active",
       correctionOfReceiptId: correction ? input.previousReceiptId : null,
       correctedByReceiptId: null,
-      balanceEffect: "record_only",
+      balanceEffect,
       createdAt: now,
     });
     transaction.update(occurrenceRef, {
@@ -459,7 +511,7 @@ async function recordReceipt(
       updatedAt: now,
     });
     nextState(transaction, state);
-    return { receiptId: receiptRef.id, alreadyApplied: false, balanceEffect: "record_only" as const };
+    return { receiptId: receiptRef.id, alreadyApplied: false, balanceEffect };
   });
 }
 

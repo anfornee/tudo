@@ -75,6 +75,20 @@ function persistedTimeZone(value: unknown) {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
+// Called only after the transaction reads all affected accounts. A posting is not a reconciliation.
+export function writeBalanceChanges(transaction: Transaction, database: Firestore, userId: string, now: Date,
+  changes: readonly { account: FinanceAccount; delta: number; balance: number }[]) {
+  for (const { account, delta, balance } of changes) {
+    if (!delta) continue;
+    transaction.update(accountReference(database, userId, account.id), {
+      currentBalanceMinor: assertMinorUnits(balance),
+      balanceAsOf: now,
+      updatedAt: now,
+      version: assertMinorUnits(account.version + 1),
+    });
+  }
+}
+
 export function nextState(transaction: Transaction, snapshot: DocumentSnapshot) {
   const revision = snapshot.exists && Number.isSafeInteger(snapshot.data()?.revision)
     ? snapshot.data()?.revision as number
@@ -100,7 +114,7 @@ function optionalTimestampIso(value: unknown) {
   return timestampIso(value, "timestamp");
 }
 
-function accountFromDocument(snapshot: QueryDocumentSnapshot | DocumentSnapshot): FinanceAccount {
+export function accountFromDocument(snapshot: QueryDocumentSnapshot | DocumentSnapshot): FinanceAccount {
   const data = requireDocument(snapshot, "Account");
   const currentBalanceMinor = assertMinorUnits(data.currentBalanceMinor as number);
   return {
@@ -258,6 +272,15 @@ export async function updateFinanceAccount(
     ]);
     const current = requireDocument(account, "Account");
     requireVersion(account, input.expectedVersion);
+    if ((current.type === "credit_card") !== (input.type === "credit_card")) {
+      const posted = await transaction.get(userCollection(database, userId, "financeSpending")
+        .where("postedAccountId", "==", accountId).limit(1));
+      const deposits = await transaction.get(userCollection(database, userId, "financeIncomeReceipts")
+        .where("destinationAccountId", "==", accountId).where("balanceEffect", "==", "deposit")
+        .where("status", "==", "active").limit(1));
+      if (!deposits.empty) throw new FinanceError("Move or reverse posted income before changing the account type.", 409, "posted_income");
+      if (!posted.empty) throw new FinanceError("Move or unlink posted spending before switching between asset and credit accounts.", 409, "posted_spending");
+    }
     const hasBlockingBuckets = buckets.docs.some((item) => {
       const data = item.data();
       return data.isArchived !== true || data.currentAllocatedMinor !== 0;

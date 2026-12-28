@@ -1,3 +1,4 @@
+import { financeAccountTypes } from "./types.ts";
 import { validateSpendingSnapshot } from "./spending-snapshot.ts";
 import { FinanceError } from "./errors.ts";
 import { assertCalendarDate, calendarDayDifference, isValidTimeZone } from "./obligation-dates.ts";
@@ -111,11 +112,19 @@ export function financialSnapshotValidationErrors(value: unknown) {
   if (typeof metadata.snapshotId !== "string" || typeof metadata.generatedAt !== "string"
     || typeof metadata.financialAsOfDate !== "string" || typeof metadata.userTimeZone !== "string"
     || metadata.currency !== "USD" || !isSafeInteger(metadata.financialStateVersion)) errors.push("metadata.fields");
+  const spendingAccounts = Array.isArray(value.accounts) ? value.accounts.map(item => {
+    const accountType = financeAccountTypes.find(type => type === item?.accountType);
+    if (!accountType || typeof item?.id !== "string") errors.push("account.reference");
+    return { id: item?.id, accountType: accountType ?? "checking" };
+  }) : [];
+  if (new Set(spendingAccounts.map(account => account.id)).size !== spendingAccounts.length) errors.push("accounts.duplicate");
   const range = metadata.requestedRange;
   if (!isRecord(range) || typeof range.dateFrom !== "string" || typeof range.dateTo !== "string" ||
       typeof metadata.financialAsOfDate !== "string" || !Number.isInteger(range.maxItemsPerSection) ||
       Number(range.maxItemsPerSection) < 1 || Number(range.maxItemsPerSection) > snapshotLimits.maximumItemsPerSection ||
-      !validateSpendingSnapshot(value.spending, { dateFrom: range.dateFrom, dateTo: range.dateTo,
+      !validateSpendingSnapshot(value.spending, {
+        allowOmittedAccount: range.includeArchived === false || (Array.isArray(metadata.truncatedSections) && metadata.truncatedSections.includes("accounts")),
+        accounts: spendingAccounts, dateFrom: range.dateFrom, dateTo: range.dateTo,
         asOfDate: metadata.financialAsOfDate, maxItemsPerSection: Number(range.maxItemsPerSection) })) errors.push("spending");
   if (!isRecord(metadata.coverage) || metadata.coverage.spendingAnalytics !== "supported" ||
       !Array.isArray(metadata.truncatedSections) || !isRecord(value.spending) ||
@@ -125,7 +134,7 @@ export function financialSnapshotValidationErrors(value: unknown) {
   if (!hasExactKeys(income, ["schedules", "expected", "received"])) errors.push("income.keys");
   if (!Array.isArray(income.schedules) || !Array.isArray(income.expected) || !Array.isArray(income.received)) errors.push("income.fields");
   validateObjectArray(value.accounts, "accounts", [
-    "id", "name", "accountType", "currentReconciledBalanceMinor", "balanceAsOf",
+    "id", "name", "accountType", "currentBalanceMinor", "balanceAsOf",
     "lastReconciliationAt", "allocatedBalanceMinor", "unallocatedBalanceMinor",
     "allocationDiscrepancyMinor", "warnings", "status",
   ], errors);
@@ -152,6 +161,14 @@ export function financialSnapshotValidationErrors(value: unknown) {
     "receiptId", "occurrenceId", "scheduleId", "name", "actualReceivedAmountMinor",
     "actualReceiptDate", "destinationAccountId", "receiptStatus", "correctionOfReceiptId", "balanceEffect",
   ], errors);
+  if (Array.isArray(income.received)) income.received.forEach((row, index) => {
+    if (!isRecord(row) || (row.balanceEffect !== "deposit" && row.balanceEffect !== "record_only") ||
+        !isSafeInteger(row.actualReceivedAmountMinor) || Number(row.actualReceivedAmountMinor) <= 0 ||
+        typeof row.destinationAccountId !== "string" || !row.destinationAccountId ||
+        (row.balanceEffect === "deposit" && spendingAccounts.some(item => item.id === row.destinationAccountId && item.accountType === "credit_card"))) {
+      errors.push("income.received[" + index + "].balanceEffect");
+    }
+  });
   validateObjectArray(value.paycheckPlans, "paycheckPlans", [
     "id", "associatedIncomeOccurrenceId", "planStatus", "sourceType", "incomeAmountMinor", "incomeDate",
     "depositAccountId", "proposedAllocations", "confirmedVirtualAllocationsMinor",

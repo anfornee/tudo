@@ -1,3 +1,5 @@
+import { isAssetAccount } from "./calculations.ts";
+import { financeAccountTypes, type FinanceAccount } from "./types.ts";
 import { assertMinorUnits, parseMoneyToMinor } from "./money.ts";
 import { addCalendarDays, assertCalendarDate } from "./obligation-dates.ts";
 
@@ -20,6 +22,8 @@ export type SpendingEntry = {
   minor: number;
   description?: string;
   accountId?: string;
+  postedAccountId?: string;
+  effectMinor?: number;
   notes?: string;
   tags?: string[];
   version?: number;
@@ -63,11 +67,18 @@ export function spendingReport(entries: readonly SpendingEntry[], { from, to, ca
   return { rows, expenses, refunds, net: expenses - refunds, byCategory };
 }
 
+export type BalanceActivity = Pick<import("./types.ts").AccountReconciliation,
+  "id" | "reconciledAt" | "differenceMinor" | "reconciledBalanceMinor">;
+
+export type DepositActivity = Pick<import("./types.ts").FinanceIncomeReceipt, "id" | "sourceName" | "actualAmountMinor" | "actualDate">;
+
 export type SpendingData = {
+  deposits: DepositActivity[];
+  reconciliations: BalanceActivity[];
   entries: readonly SpendingEntry[];
   categories: readonly Category[];
   catalogVersion: number;
-  accounts: { id: string; name: string }[];
+  accounts: PaymentAccount[];
 };
 
 export function periodTotals(rows: readonly SpendingEntry[]) {
@@ -145,3 +156,36 @@ export type SpendingCommand =
   | { action: "categories"; id: string; categories: Category[]; version: number }
   | { action: "delete"; id: string; version: number }
   | { action: "create" | "edit"; id: string; version?: number; amount: string; draft: Omit<SpendingEntry, "id" | "minor"> };
+
+export type PaymentAccount = Pick<FinanceAccount,
+  "id" | "name" | "type" | "currentBalanceMinor" | "isArchived">;
+
+export function postingAmount(row: Pick<SpendingEntry, "kind" | "minor">, type: PaymentAccount["type"]) {
+  const amount = assertMinorUnits(row.minor, { positive: true });
+  if (row.kind !== "expense" && row.kind !== "refund") throw new Error("Invalid spending type.");
+  if (!financeAccountTypes.includes(type)) throw new Error("Unsupported payment account.");
+  return isAssetAccount({ type }) === (row.kind === "expense") ? -amount : amount;
+}
+
+// Use the saved effect for reversals. A legacy payment reference has no effect.
+export function planPosting<T extends PaymentAccount>(accounts: readonly T[], before?: SpendingEntry, after?: SpendingEntry) {
+  const oldId = before?.postedAccountId;
+  const newId = after?.postedAccountId;
+  const changes = [];
+  for (const id of new Set([oldId, newId])) {
+    if (!id) continue;
+    const account = accounts.find(item => item.id === id);
+    if (!account) throw new Error("Payment account unavailable. Reload and try again.");
+    const prior = before && id === oldId ? before.effectMinor : 0;
+    if (before && id === oldId && (before.accountId !== id || prior !== postingAmount(before, account.type))) {
+      throw new Error("The stored balance effect does not match the account.");
+    }
+    const effect = after && id === newId ? postingAmount(after, account.type) : 0;
+    if (effect && after?.accountId !== id) throw new Error("Invalid payment account.");
+    const delta = assertMinorUnits(effect - (prior ?? 0));
+    if (account.isArchived && delta) throw new Error("Restore the archived account before changing its balance.");
+    const balance = assertMinorUnits(account.currentBalanceMinor + delta);
+    changes.push({ account, balance, delta, effect });
+  }
+  return changes;
+}

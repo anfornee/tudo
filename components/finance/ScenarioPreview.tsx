@@ -6,21 +6,50 @@ import { parseMoneyToMinor } from "@/lib/finance/money";
 import { Button } from "@/components/ui/button";
 import { FinanceModal } from "./FinanceModal";
 import { SpendingDashboard, SpendingSelect } from "./SpendingDashboard";
-import { spendingSuite } from "@/lib/finance/fixtures/spending";
-import { saveEntry, periodTotals } from "@/lib/finance/spending";
+import { exampleAccounts, spendingSuite } from "@/lib/finance/fixtures/spending";
+import { saveEntry, periodTotals, planPosting } from "@/lib/finance/spending";
 import { formatMinorCurrency } from "@/lib/finance/money";
 import { RotateCcw } from "lucide-react";
 
 function SpendingSession({ scenario }: { scenario: typeof spendingSuite.scenarios[number] }) {
   const { entries, range, categories } = scenario.input;
   const [items, setItems] = useState(entries);
-  return <SpendingDashboard entries={items} initialRange={range} today={scenario.referenceDate} categories={categories}
-    onDelete={id => setItems(items.filter(item => item.id !== id))}
-    onSave={(draft, amount, id) => {
-      const next = saveEntry(items, categories, { ...draft, id: id ?? crypto.randomUUID() }, amount);
-      periodTotals(next);
-      setItems(next);
-    }} />;
+  const [accounts, setAccounts] = useState(scenario.accounts ?? exampleAccounts);
+  const [accountId, setAccountId] = useState("");
+  const filters = accountId ? items.filter(item => item.accountId === accountId) : items;
+  function apply(next: typeof items, id: string) {
+    periodTotals(next);
+    const before = items.find(item => item.id === id);
+    const after = next.find(item => item.id === id);
+    const changes = planPosting(accounts, before, after);
+    setAccounts(accounts.map(account => {
+      const change = changes.find(item => item.account.id === account.id);
+      return change ? { ...account, currentBalanceMinor: change.balance } : account;
+    }));
+    setItems(next.map(item => item.id === id ? {
+      ...item, effectMinor: changes.find(change => change.account.id === item.postedAccountId)?.effect ?? 0,
+    } : item));
+  }
+  return <>
+    <div className="my-3 flex flex-wrap gap-2">
+      <Button type="button" variant={!accountId ? "default" : "outline"} onClick={() => setAccountId("")}>Spending</Button>
+      {accounts.filter(row => !row.isArchived).map(row => <Button key={row.id} type="button"
+        variant={accountId === row.id ? "default" : "outline"} onClick={() => setAccountId(row.id)}>
+        {row.name} {row.type === "credit_card" && "owed"} {formatMinorCurrency(row.currentBalanceMinor)}
+      </Button>)}
+    </div>
+    {scenario.id === "activity" && <p>Includes a separate $50 balance adjustment.</p>}
+    <p className="mb-3 text-sm">All records net: {formatMinorCurrency(periodTotals(items).netMinor)}</p>
+    <SpendingDashboard key={accountId} entries={filters} accounts={accounts} accountId={accountId}
+      reconciliations={scenario.id === "activity" && accountId === "checking"
+        ? [{ id: "deposit", reconciledAt: "2024-02-03T12:00:00.000Z", differenceMinor: 5000, reconciledBalanceMinor: 53000 }] : []}
+      initialRange={{ ...range, category: accountId ? "" : range.category }} today={scenario.referenceDate} categories={categories}
+      onDelete={id => apply(items.filter(item => item.id !== id), id)}
+      onSave={(draft, amount, id, operationId) => {
+        const key = id ?? operationId;
+        apply(saveEntry(items, categories, { ...draft, id: key }, amount), key);
+      }} />
+  </>;
 }
 
 function preview(input: string) {

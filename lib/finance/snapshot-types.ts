@@ -12,7 +12,7 @@ import type {
   PaycheckPlanStatus,
 } from "./types.ts";
 
-export const financialSnapshotSchemaVersion = "2.0.0" as const;
+export const financialSnapshotSchemaVersion = "3.0.0" as const;
 
 export type SnapshotSection =
   | "accounts"
@@ -108,7 +108,7 @@ export interface FinancialSnapshot {
     id: string;
     name: string;
     accountType: FinanceAccountType;
-    currentReconciledBalanceMinor: number;
+    currentBalanceMinor: number;
     balanceAsOf: string;
     lastReconciliationAt: string;
     allocatedBalanceMinor: number;
@@ -183,7 +183,7 @@ export interface FinancialSnapshot {
       destinationAccountId: string;
       receiptStatus: "active" | "corrected";
       correctionOfReceiptId: string | null;
-      balanceEffect: "record_only";
+      balanceEffect: "record_only" | "deposit";
     }>;
   };
   paycheckPlans: Array<{
@@ -227,7 +227,7 @@ export interface FinancialSnapshot {
 
 export const financialSnapshotJsonSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://tudo.local/schemas/finance-snapshot-2.0.0.json",
+  $id: "https://tudo.local/schemas/finance-snapshot-3.0.0.json",
   title: "Tudo Financial Snapshot",
   type: "object",
   additionalProperties: false,

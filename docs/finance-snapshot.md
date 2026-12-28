@@ -4,7 +4,7 @@
 
 Finance Phase 4 introduced the provider-independent financial snapshot service and
 authenticated JSON download on December 17, 2026. The current contract version is
-`2.0.0`.
+`3.0.0`.
 
 The snapshot is a read-only view of Tudo-owned finance data. It is used by the
 Finance export interface and is intentionally independent of React, ChatGPT, MCP,
@@ -14,7 +14,7 @@ provider.
 The canonical TypeScript contract and runtime validation live in
 `lib/finance/snapshot-types.ts` and `lib/finance/snapshot-validation.ts`. A
 representative, entirely synthetic fixture is available at
-`lib/finance/fixtures/financial-snapshot.v2.synthetic.json`.
+`lib/finance/fixtures/financial-snapshot.v3.synthetic.json`.
 
 ## Export interface and endpoint
 
@@ -47,7 +47,7 @@ is not treated as the explicit export action.
 
 ```json
 {
-  "schemaVersion": "2.0.0",
+  "schemaVersion": "3.0.0",
   "metadata": {},
   "summary": { "actual": {}, "projected": {} },
   "accounts": [],
@@ -68,7 +68,7 @@ entry in `limitations`. Unsupported data is not represented as a misleading zero
 
 ## Common value conventions
 
-- All monetary fields end in `Minor` and are safe integers. In schema `2.0.0`, the
+- All monetary fields end in `Minor` and are safe integers. In schema `3.0.0`, the
   currency is `USD`, the minor-unit name is `cent`, and 100 minor units equal one
   major unit. Consumers must not parse or sum formatted currency strings.
 - Calendar dates use `YYYY-MM-DD`. Instants use UTC RFC 3339 strings.
@@ -100,15 +100,15 @@ entry in `limitations`. Unsupported data is not represented as a misleading zero
 
 `summary.actual` contains current recorded facts:
 
-- cash account balances are reconciled asset-account balances;
+- cash account balances are current asset balances including signed postings;
 - liabilities are reported separately and never increase available cash;
 - allocated funds are virtual bucket allocations and are not additional assets;
 - committed and discretionary allocations remain separate;
 - unallocated cash is reported without being labeled safe discretionary spending;
 - over-allocation discrepancy is the absolute shortfall for accounts whose virtual
-  allocations exceed their reconciled balance;
+  allocations exceed their current balance;
 - recent received income totals active receipt facts only. It is not added to cash
-  balances because receipt recording has `record_only` balance effect.
+  balances a second time. Posted deposits already affect the stored balance.
 
 `summary.projected` contains schedule and funding calculations:
 
@@ -119,7 +119,7 @@ entry in `limitations`. Unsupported data is not represented as a misleading zero
 
 ## Accounts and savings buckets
 
-Accounts expose only the stable ID, user name, type, reconciled balance and
+Accounts expose only the stable ID, user name, type, current balance and
 timestamps, virtual allocated and unallocated balances, discrepancy, warnings, and
 lifecycle status. Account numbers, Firebase identifiers, credentials, tokens, and
 database paths are never exported.
@@ -156,8 +156,11 @@ amount changes, cancellations, payment facts, and historical template snapshots.
 - `expected` contains stored or in-memory projected occurrences in the requested
   range, including explicit occurrence status and manual override indicators.
 - `received` contains active and corrected receipt facts in the recent-history
-  range. Every receipt has `balanceEffect: "record_only"`; it is never added to a
-  reconciled account balance by the snapshot.
+  range. The balanceEffect field is either "record_only" or "deposit". A missing
+  historical flag reads as "record_only". Each corrected row preserves its
+  original intent for audit. Its previous balance effect has been reversed or
+  replaced. Only active deposits contribute to account activity. A later balance
+  reconciliation can supersede a deposit. Exporting never reapplies any effect.
 
 Expected and received income are separate facts. A received occurrence may also
 appear in the expected-occurrence history with status `received`; consumers must
@@ -189,23 +192,49 @@ human-readable message. Current detection includes:
 - overallocated accounts;
 - overdue, underfunded, or unlinked obligations;
 - no active expected-income schedules;
-- record-only income and external-payment reconciliation uncertainty;
+- reconciliation uncertainty for active record-only income and external payments;
 - draft/planned paycheck plans older than 14 days;
 - result truncation.
 
-Version 2.0.0 adds a required spending object. Version 1 exports keep their original
+Version 2.0.0 introduced spending. Version 1 exports keep their original
 shape. Strict consumers must select a parser by schemaVersion. The general ledger,
 budgets and debt details are still unsupported.
 
 Spending covers manual expenses and refunds by posting date, inclusive of both
 reporting dates. It includes merchant descriptions and category definitions,
 including archived categories needed for historical interpretation. Payment account
-references, notes, tags, timestamps and record versions stay private. Each section
+historical references, notes, tags, timestamps and record versions stay private. Each section
 is limited by the requested limit. The export prioritizes referenced categories
 when space is limited. Totals describe the included records only. Inspect
 spending.truncated and metadata.truncatedSections before using totals. Monthly
 summaries mark clipped periods and the as-of month as partial. Refunds reduce net
-in their posting month. These records do not affect reconciled balances.
+in their posting month.
+
+### Version 3 posting contract
+
+Version 3.0.0 replaces accounts[].currentReconciledBalanceMinor with
+currentBalanceMinor. balanceAsOf includes manual postings and the reconciliation
+timestamp still describes the last actual check. Account summaries already
+include the current balance effect. Do not add spending again. A subsequent
+reconciliation can supersede a posted balance. Range totals describe posting
+dates and cannot reconstruct a past running balance.
+
+Each spending entry requires posting ("posted" or "unposted"),
+balanceEffectMinor, postedAccountId and accountOmitted. An unposted entry always
+has a zero effect, null ID and false omission flag, including old records with
+payment labels. Only a posted entry can reference an account in the export.
+If its account is archived and excluded or omitted by section bounds, the
+posting stays posted, its effect remains signed, its ID becomes null and
+accountOmitted is true. The runtime validator verifies sign against the emitted
+account type when present. Expenses on assets and refunds on credit cards
+have negative effects. Positive effects are asset refunds or credit purchases.
+Descriptions follow the existing export policy. Notes, tags, historical
+payment labels and deletion markers are private. General transaction coverage
+still excludes a comprehensive account ledger.
+
+Use a v3 reader for new exports and the opening-bucket importer. Keep older
+exports in their original versions. Older readers cannot infer an effect
+from v2 category totals. The service performs no historical posting on read.
 
 ## Consistency and side effects
 
@@ -213,7 +242,7 @@ Every finance mutation increments `financeState.revision` in the same Firestore
 transaction as its domain changes. Snapshot generation:
 
 1. reads the starting revision;
-2. reads accounts, buckets, obligations, income, and plans in parallel;
+2. reads accounts, buckets, obligations, income, spending and plans in parallel;
 3. reads the ending revision;
 4. accepts the data only when the start, domain read, and end revisions match;
 5. retries up to three times, then returns a conflict response.
@@ -254,7 +283,7 @@ is required.
 3. Review the preview totals, warnings, limitation count, schema version, and
    finance revision.
 4. Change the dates and include-archived option; refresh the preview.
-5. Download JSON and confirm the descriptive filename and `2.0.0` top-level shape.
+5. Download JSON and confirm the descriptive filename and `3.0.0` top-level shape.
 6. Confirm expected income and draft plans do not change actual balances or bucket
    values.
 7. For a shared bucket, confirm funded amounts never exceed the bucket allocation.

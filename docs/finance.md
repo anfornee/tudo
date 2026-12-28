@@ -260,9 +260,63 @@ to 16 stable defaults. The first successful entry or catalog change stores the
 catalog. Keep default IDs stable across releases. Archiving preserves the ID
 and its historical entries. The authenticated Finance endpoint validates
 same-origin writes and checks versions and references within a transaction.
-A state revision accompanies each mutation. Payment accounts are references only.
-Spending has no effect on account reconciliation, buckets or funding plans.
+A state revision accompanies each mutation. See the posting rules below.
 
-Deploy the app and Firestore rules together. The date filter uses the automatic
-single-field date index. No migration or seeding command is necessary.
-See [snapshot v2](finance-snapshot.md) for export coverage.
+### Optional posting to an account
+
+Use Finance > Spending, or open Finance > Accounts > an account > Account activity.
+Both show the same records. The account view preselects the account and starts
+at the first day of the same month last year. Apply dates to change that range.
+It shows up to 50 recent reconciliations, including opening balances, alongside
+expenses and refunds. Includes up to 50 active income deposits in the selected range. Category and search filters show spending only.
+Balance checks remain in Reconciliations. Income deposits are separate from spending and bucket
+moves are virtual. Paycheck intentions and external payments do not form a
+complete ledger. There is no inferred running balance.
+
+Use **No account** to record only. On assets a posted expense reduces the
+balance and a refund increases it. A credit card carries positive debt, so its
+directions reverse. Enter amounts in positive USD cents via the decimal input.
+Posting takes effect on save, including for earlier or future dates. The date
+controls analytics and history. Balances may go negative and bucket allocations
+can exceed the available balance. Inspect the existing allocation warning.
+Posting never changes bucket amounts, planning lines or bill payment status.
+
+The existing financeSpending document is the only editable record. An old
+accountId is a historical label. Explicitly choosing an active account sets
+postedAccountId and applies the signed effectMinor. Leave a reference unchanged
+if the balance already reflects that purchase. Saving metadata cannot backfill
+a legacy posting. No migration, seeding or replay is required.
+
+A transaction checks the entry version, reads both accounts under the session
+UID and applies the new effect minus the saved effect to current balances.
+A change updates account version and balanceAsOf without resetting lastReconciledAt.
+Reconciliation remains authoritative. A subsequent reversal applies its delta
+to that latest value. The Finance revision advances once per successful write.
+Archived accounts retain history. Restore before changing their balance.
+Move or unlink postings before switching an account between asset and liability.
+
+New forms reuse their generated entry ID on retry. A delete leaves only deletedAt
+under users/{uid}/financeSpendingDeletions/{id} so late creates cannot reuse a
+deleted ID. Deploy firestore.rules and firestore.indexes.json before releasing
+the app. Wait for the financeSpending composite index on accountId ascending and
+date descending to finish building. No historical write is needed.
+See [snapshot v3](finance-snapshot.md) for export coverage.
+
+### Confirming income
+
+In Finance > Income, choose Record received on an expected payday. Enter the
+actual amount, date and destination. Use **Deposit into account** to add it to
+an active USD asset in Finance now. **Record only** is the default for new
+receipts and all historical receipts. Choose it when the balance already
+includes the money. This records household finances without initiating a bank
+transfer. Expected paydays and paycheck plan confirmations never post income.
+
+Received income > Correct preserves the active receipt's choice. Changing the
+amount applies only the difference. Changing accounts reverses the old credit
+and applies the new credit. Switching to Record only reverses a previous
+posting. A later balance reconciliation or expense is preserved. Restore an
+archived destination before reversing a posting. Bucket allocations do not move.
+Review active deposits in Account activity. The existing financeIncomeReceipts
+documents are the source, with no duplicate spending or income documents beyond
+the normal receipt correction chain. Deploy the financeIncomeReceipts composite
+index from firestore.indexes.json before using the new account history query.

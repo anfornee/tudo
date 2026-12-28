@@ -1,7 +1,7 @@
 import type { Firestore, DocumentData, DocumentSnapshot } from "@google-cloud/firestore";
 import { FinanceError } from "./errors.ts";
-import { nextState } from "./store.ts";
-import { defaultCategories, saveEntry, type Category, type SpendingEntry } from "./spending.ts";
+import { accountFromDocument, writeBalanceChanges, nextState } from "./store.ts";
+import { defaultCategories, saveEntry, planPosting, type Category, type SpendingEntry } from "./spending.ts";
 import { assertCalendarDate } from "./obligation-dates.ts";
 import { assertMinorUnits } from "./money.ts";
 
@@ -72,20 +72,26 @@ export function parseSpendingDraft(value: unknown) {
 function storedEntry(doc: DocumentSnapshot) {
   const data = doc.data();
   if (!data || data.currency !== "USD" || !Number.isSafeInteger(data.version) || data.version < 1) invalid("Invalid spending record.");
-  return { id: doc.id, ...parseSpendingDraft(data), minor: assertMinorUnits(data.minor, { positive: true }),
+  const postedAccountId = data.postedAccountId ? identifier(data.postedAccountId) : "";
+  const effectMinor = assertMinorUnits(data.effectMinor ?? 0);
+  if ((postedAccountId && (postedAccountId !== data.accountId || Math.abs(effectMinor) !== data.minor)) ||
+      (!postedAccountId && effectMinor !== 0)) invalid("Inconsistent spending effect.");
+  return { id: doc.id, postedAccountId, effectMinor, ...parseSpendingDraft(data), minor: assertMinorUnits(data.minor, { positive: true }),
     version: Number(data.version), currency: "USD" as const,
     createdAt: data.createdAt.toDate().toISOString() as string, updatedAt: data.updatedAt.toDate().toISOString() as string };
 }
 
-export async function readSpending(db: Firestore, uid: string, from: string, to: string, limit: number) {
+export async function readSpending(db: Firestore, uid: string, from: string, to: string, limit: number, accountId = "") {
   assertCalendarDate(from);
   assertCalendarDate(to);
   if (Number(to.slice(0, 4)) - Number(from.slice(0, 4)) > 100) invalid("Choose a shorter date range.");
   if (from > to) invalid("Invalid spending range.");
   const root = db.collection("users").doc(uid);
+  const spending = root.collection("financeSpending");
+  const query = accountId ? spending.where("accountId", "==", identifier(accountId)) : spending;
   const [settings, rows] = await db.runTransaction(tx => Promise.all([
     tx.get(root.collection("financeSpendingSettings").doc("categories")),
-    tx.get(root.collection("financeSpending").where("date", ">=", from).where("date", "<=", to)
+    tx.get(query.where("date", ">=", from).where("date", "<=", to)
       .orderBy("date", "desc").limit(limit + 1)),
   ]), { readOnly: true });
   const data = catalog(settings.data());
@@ -111,26 +117,55 @@ export async function mutateSpending(db: Firestore, uid: string, input: unknown)
     } else {
       const existing = await tx.get(ref);
       const previous = existing.data();
+      const tombstone = root.collection("financeSpendingDeletions").doc(ref.id);
       if (body.action === "create") {
-        if (existing.exists) throw conflict;
+        if (existing.exists || (await tx.get(tombstone)).exists) throw conflict;
       } else if (!previous || !Number.isSafeInteger(body.version) || previous.version !== body.version) {
         throw conflict;
       }
-      if (body.action === "delete") {
-        tx.delete(ref);
-      } else {
+      const before = previous ? storedEntry(existing) : undefined;
+      if (before?.version === Number.MAX_SAFE_INTEGER && body.action !== "delete") throw conflict;
+      let after: SpendingEntry | undefined;
+      if (body.action !== "delete") {
         if (body.action !== "create" && body.action !== "edit") invalid("Unknown spending action.");
         const draft = parseSpendingDraft(body.draft);
-        if (draft.accountId && draft.accountId !== previous?.accountId &&
-            !(await tx.get(root.collection("financeAccounts").doc(draft.accountId))).exists) invalid("Unknown payment account.");
-        let minor;
+        // Older clients have no posting intent. Accept reference-only records and require a refresh for posted edits.
+        const intent = object(body.draft).postedAccountId;
+        if (intent === undefined && before?.postedAccountId) throw conflict;
+        const postedAccountId = intent === undefined || intent === "" ? "" : identifier(intent);
+        if (postedAccountId && postedAccountId !== draft.accountId) invalid("Refresh before changing payment accounts.");
+        if (!postedAccountId && draft.accountId && draft.accountId !== before?.accountId) {
+          const label = await tx.get(root.collection("financeAccounts").doc(draft.accountId));
+          if (!label.exists || label.data()?.isArchived) invalid("Unknown payment account.");
+          if (intent !== undefined) invalid("Choose an account to post or clear the payment reference.");
+        }
         try {
-          const history = previous ? [storedEntry(existing)] : [];
-          minor = saveEntry(history, categories, { ...draft, id: ref.id }, field(body.amount, 32))[0].minor;
+          after = saveEntry(before ? [before] : [], categories, { ...draft, postedAccountId, id: ref.id }, field(body.amount, 32))[0];
         } catch (error) {
           invalid(error instanceof Error ? error.message : "Invalid amount.");
         }
-        tx.set(ref, { ...draft, minor, currency: "USD", createdAt: previous?.createdAt ?? now, updatedAt: now,
+      }
+      const ids = new Set([before?.postedAccountId, after?.postedAccountId]);
+      const accounts = [];
+      for (const id of ids) {
+        if (!id) continue;
+        const doc = await tx.get(root.collection("financeAccounts").doc(id));
+        if (!doc.exists || doc.data()?.currency !== "USD") invalid("Payment account unavailable.");
+        accounts.push(accountFromDocument(doc));
+      }
+      let changes;
+      try {
+        changes = planPosting(accounts, before, after);
+      } catch (cause) {
+        invalid(cause instanceof Error ? cause.message : "Invalid account posting.");
+      }
+      writeBalanceChanges(tx, db, uid, now, changes);
+      if (!after) {
+        tx.delete(ref);
+        tx.create(tombstone, { deletedAt: now });
+      } else {
+        const effectMinor = changes.find(item => item.account.id === after?.postedAccountId)?.effect ?? 0;
+        tx.set(ref, { ...after, effectMinor, currency: "USD", createdAt: previous?.createdAt ?? now, updatedAt: now,
           version: (previous?.version ?? 0) + 1 });
         if (!config.exists) tx.create(settings, { categories, version: 0, updatedAt: now });
       }

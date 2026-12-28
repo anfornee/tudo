@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       const account = accounts[0];
       const opening = {
         format: "tudo-opening-buckets-v1", accountId: account.id, revision: file.metadata.financialStateVersion,
-        balanceMinor: account.currentReconciledBalanceMinor,
+        balanceMinor: account.currentBalanceMinor,
         buckets: buckets.map(bucket => ({
           name: bucket.name, amountMinor: bucket.currentAllocatedBalanceMinor,
           purpose: bucket.purpose, availabilityClass: bucket.availabilityClass,

@@ -62,8 +62,7 @@ Implemented in this release:
   payday/amount/account overrides, cancellation/restoration, and historical
   preservation when schedules change
 - explicit received-income facts with actual amount/date/account, immutable
-  correction chains, duplicate prevention, and a documented `record_only` balance
-  effect
+  correction chains, duplicate prevention, and an optional account deposit on confirmation
 - draft, planned, confirmed, and cancelled paycheck plans based on either expected
   or received income, with bounded typed allocation lines and historical plan data
 - proposed savings-bucket allocations and releases, other-account transfer intent,
@@ -97,8 +96,8 @@ Financial semantics and intentional boundaries:
   positive proposed use minus released existing bucket funds, so released savings
   cannot be misreported as paycheck funding.
 - Plan confirmation requires a received-income fact and sufficient reconciled,
-  unallocated cash. Because received-income recording is `record_only`, a user may
-  need to reconcile the deposit account before confirmation.
+  unallocated cash. A deposit posts once at receipt confirmation. A record-only
+  receipt can require reconciliation before confirming a plan.
 - Paycheck bucket changes remain limited to the deposit account. A cross-account
   target is stored as external transfer intent and must be completed/reconciled
   outside the plan before destination-account bucket allocation.
@@ -107,7 +106,7 @@ Financial semantics and intentional boundaries:
   manual bucket allocation/release commands until a dedicated plan-correction
   workflow is justified.
 - Current collection reads are bounded by the existing single-user finance scope
-  and use automatic single-field indexes; no new compound index is required.
+  and use single-field indexes plus the active receipt account history index.
 
 Deployment requires the application and updated `firestore.rules`. The existing
 `firestore.indexes.json` remains valid. No dependency, environment variable, or

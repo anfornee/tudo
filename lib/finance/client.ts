@@ -342,6 +342,8 @@ export function updateIncomeOccurrence(occurrenceId: string, value: {
 }
 
 export function recordIncomeReceipt(occurrenceId: string, value: {
+  operationId: string;
+  postToAccount: boolean;
   expectedOccurrenceVersion: number;
   actualAmount: string;
   actualDate: string;
@@ -350,11 +352,13 @@ export function recordIncomeReceipt(occurrenceId: string, value: {
 }) {
   return request(`/api/finance/income/occurrences/${occurrenceId}/receipts`, {
     method: "POST",
-    body: JSON.stringify({ action: "record", operationId: crypto.randomUUID(), ...value }),
+    body: JSON.stringify({ action: "record", ...value }),
   });
 }
 
 export function correctIncomeReceipt(occurrenceId: string, value: {
+  operationId: string;
+  postToAccount: boolean;
   expectedOccurrenceVersion: number;
   previousReceiptId: string;
   actualAmount: string;
@@ -364,7 +368,7 @@ export function correctIncomeReceipt(occurrenceId: string, value: {
 }) {
   return request(`/api/finance/income/occurrences/${occurrenceId}/receipts`, {
     method: "POST",
-    body: JSON.stringify({ action: "correct", operationId: crypto.randomUUID(), ...value }),
+    body: JSON.stringify({ action: "correct", ...value }),
   });
 }
 
@@ -410,8 +414,8 @@ export function transitionPaycheckPlan(plan: Pick<PaycheckPlan, "id" | "version"
   });
 }
 
-export function loadSpending(from: string, to: string, signal: AbortSignal) {
-  const query = new URLSearchParams({ from, to });
+export function loadSpending(from: string, to: string, signal: AbortSignal, accountId = "") {
+  const query = new URLSearchParams({ from, to, accountId });
   return request<import("./spending").SpendingData & { truncated: boolean }>(
     "/api/finance/spending?" + query, { signal });
 }

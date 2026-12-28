@@ -146,7 +146,11 @@ export function parseIncomeOccurrenceUpdate(value: unknown): UpdateIncomeOccurre
 }
 
 function receipt(body: UnknownRecord) {
+  if (body.postToAccount !== undefined && typeof body.postToAccount !== "boolean") {
+    throw new FinanceError("Choose whether to deposit the receipt.", 400, "invalid_request");
+  }
   return {
+    postToAccount: body.postToAccount,
     operationId: identifier(body.operationId, "operationId") as string,
     expectedOccurrenceVersion: version(body.expectedOccurrenceVersion) as number,
     actualAmountMinor: money(body.actualAmount, "Actual amount") as number,

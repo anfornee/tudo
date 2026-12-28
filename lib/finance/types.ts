@@ -139,7 +139,7 @@ export interface FinanceIncomeReceipt {
   status: "active" | "corrected";
   correctionOfReceiptId: string | null;
   correctedByReceiptId: string | null;
-  balanceEffect: "record_only";
+  balanceEffect: "record_only" | "deposit";
   createdAt: string;
 }
 
@@ -473,6 +473,7 @@ export interface UpdateIncomeOccurrenceInput {
 }
 
 export interface RecordIncomeReceiptInput {
+  postToAccount?: boolean;
   operationId: string;
   expectedOccurrenceVersion: number;
   actualAmountMinor: number;
@@ -482,6 +483,7 @@ export interface RecordIncomeReceiptInput {
 }
 
 export interface CorrectIncomeReceiptInput {
+  postToAccount?: boolean;
   operationId: string;
   expectedOccurrenceVersion: number;
   previousReceiptId: string;

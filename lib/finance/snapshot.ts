@@ -190,13 +190,13 @@ export function buildFinancialSnapshot(
     id: account.id,
     name: account.name,
     accountType: account.type,
-    currentReconciledBalanceMinor: account.currentBalanceMinor,
+    currentBalanceMinor: account.currentBalanceMinor,
     balanceAsOf: account.balanceAsOf,
     lastReconciliationAt: account.lastReconciledAt,
     allocatedBalanceMinor: account.allocatedMinor,
     unallocatedBalanceMinor: account.unallocatedMinor,
     allocationDiscrepancyMinor: account.isOverallocated ? Math.abs(account.unallocatedMinor) : 0,
-    warnings: account.isOverallocated ? ["Virtual allocations exceed the current reconciled balance."] : [],
+    warnings: account.isOverallocated ? ["Virtual allocations exceed the current account balance."] : [],
     status: account.isArchived ? "archived" as const : "active" as const,
   }));
   const bucketOutput = includedBuckets.map((bucket) => ({
@@ -264,7 +264,7 @@ export function buildFinancialSnapshot(
     destinationAccountId: receipt.destinationAccountId,
     receiptStatus: receipt.status,
     correctionOfReceiptId: receipt.correctionOfReceiptId,
-    balanceEffect: "record_only" as const,
+    balanceEffect: receipt.balanceEffect,
   }));
   const paycheckOutput = plans.map((plan) => {
     const depositAccount = accountById.get(plan.depositAccountId);
@@ -370,9 +370,9 @@ export function buildFinancialSnapshot(
     code: "missing_expected_income_schedules", severity: "warning", section: "incomeSchedules", entityId: null,
     message: "No active expected-income schedule is available for this snapshot.",
   });
-  if (receiptItems.some((item) => item.status === "active")) warnings.push({
+  if (receiptItems.some((item) => item.status === "active" && item.balanceEffect !== "deposit")) warnings.push({
     code: "received_income_balance_reconciliation_unknown", severity: "info", section: "receivedIncome", entityId: null,
-    message: "Received-income facts are record-only; the snapshot cannot establish whether account reconciliation reflects each deposit.",
+    message: "Some income was recorded without posting. Check whether the account already includes it.",
   });
   if (funded.some((item) => item.paymentSource === "external_fact")) warnings.push({
     code: "external_payment_reconciliation_unknown", severity: "info", section: "obligations", entityId: null,
@@ -385,7 +385,9 @@ export function buildFinancialSnapshot(
       message: `Paycheck plan ${plan.id} has not been updated for more than 14 days.`,
     });
   }
-  const spending = spendingSnapshot(source.spending ?? { entries: [], categories: [] }, options);
+  const spending = spendingSnapshot(source.spending ?? { entries: [], categories: [] }, {
+    ...options, accounts: accountOutput.slice(0, options.maxItemsPerSection),
+  });
   if (spending.truncated) truncated.add("spendingAnalytics");
   if (truncated.size) warnings.push({
     code: "snapshot_results_truncated", severity: "warning", section: "accounts", entityId: null,
@@ -456,7 +458,7 @@ export function buildFinancialSnapshot(
     warnings,
     limitations: [
       { code: "no_general_transaction_history", section: "transactions", description: "Tudo does not yet store a comprehensive normalized transaction ledger." },
-      { code: "record_only_spending", section: "spendingAnalytics", description: "Manual records only. Totals cover included entries. Truncated results are partial. Notes, tags and payment references are excluded." },
+      { code: "manual_spending", section: "spendingAnalytics", description: "Posted effects are already in current balances. Totals cover included rows only. Account links are limited to included accounts. Historical labels, tags and notes are excluded." },
       { code: "no_budget_model", section: "budgets", description: "Tudo does not yet store budget period targets." },
       { code: "no_debt_detail_model", section: "debtDetails", description: "Liability account balances are available, but APR, payoff terms, and principal-versus-interest detail are not stored." },
       { code: "external_fact_reconciliation_not_provable", section: "accounts", description: "The current model cannot reliably prove that every external income or payment fact is reflected in a later account reconciliation." },

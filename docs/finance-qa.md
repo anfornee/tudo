@@ -97,3 +97,48 @@ conflict handling. Use offline mode and Retry to check recovery. Export a
 snapshot for the same period and check the spending totals and private fields.
 Run the scenario walkthrough separately and confirm the export stays identical
 apart from generated metadata.
+
+## Shared account posting walkthrough
+
+Use a local development server, synthetic scenarios, and the demo Firebase
+emulators for persistent browser checks. Use a fresh demo identity and no
+imported household records. Check both a 375 px viewport and desktop.
+Verify the amount field focuses, dates remain readable, the payment field
+fits, and tapping Save or pressing Enter produces just one item. A stale tab
+must be rejected. Empty, invalid three-decimal and zero amounts must not save.
+
+1. In Finance > Dev ? Spending scenarios, reset the empty case. Select Checking
+   ($500). Choose Add expense. Verify Checking is preselected. Enter $20 for
+   Movies. Expect a $480 preview. Save. Switch to Spending and confirm a
+   single expense, $20 net and a $480 balance.
+2. Edit Movies to $30 from Spending. Verify $470 and $30 net. From Checking
+   add a $10 refund. Verify $480 and $20 net. Delete the refund from Spending
+   ($470 / $30), then the expense from Checking ($500 / $0).
+3. Switch to the checking purchase case. Move it to Card. Checking returns to
+   $500 and debt rises from $80 to $100. The record appears in Card and net
+   remains $20. Clear the account to restore debt to $80 with $20 net.
+4. Save a notes-only edit on the historical reference. Checking stays $500.
+   Explicitly choose Checking. It becomes $480. Unlink it to restore $500.
+   In the deposit case delete Movies and confirm $550, including the separate
+   adjustment. In the negative case verify -$10 cash and $20 net.
+5. Switch, reset and exit. Synthetic changes must disappear. No Finance API
+   call should originate from the session.
+6. Repeat steps 1 and 2 with the demo emulator, using Finance > Spending and
+   Finance > Accounts > Checking. Use today as the date. Refresh between
+   each step. Attempt a stale save from a second tab and retry after reload.
+   Archive the posted account and check that changing its balance fails until
+   restored. Check that reconciling still shows the most recent actual check.
+   Export v3 with today in range and verify that posted effects are present
+   once, the cash total already reflects them, and notes and tags are absent.
+
+## Optional income deposit
+
+Run only against a synthetic emulator user. In Finance > Income, record a $100.01
+payday into $500 checking. Record only previews no balance update. Choose
+Deposit into account to see $600.01. Confirm, reload, and verify one income
+deposit in checking history. Confirming the associated paycheck plan must
+leave that balance unchanged. Correct to $120 to see $620. Move the deposit to
+$50 savings. Checking returns to $500 and savings becomes $170. Correct to
+Record only and check $50 savings. No spending rows should have been added.
+Existing receipt references must initially read Recorded only. Verify that
+a credit card cannot be selected, a stale edit fails and notes stay private.

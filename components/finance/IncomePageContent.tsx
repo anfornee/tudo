@@ -21,7 +21,8 @@ import {
   updateIncomeSchedule,
   type IncomeScheduleFormValue,
 } from "@/lib/finance/client";
-import { formatMinorCurrency } from "@/lib/finance/money";
+import { depositChanges } from "@/lib/finance/income-deposits";
+import { parseMoneyToMinor, formatMinorCurrency } from "@/lib/finance/money";
 import type {
   FinanceIncomeOccurrence,
   FinanceIncomeReceipt,
@@ -37,7 +38,10 @@ type Modal =
 
 const dateFormatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 function formatDate(value: string) { return dateFormatter.format(new Date(`${value}T00:00:00Z`)); }
-function dollars(value: number) { return (value / 100).toFixed(2); }
+function dollars(value: number) {
+  const cents = String(value).padStart(3, "0");
+  return cents.slice(0, -2) + "." + cents.slice(-2);
+}
 
 function recurrenceLabel(schedule: FinanceIncomeSchedule) {
   const recurrence = schedule.recurrence;
@@ -106,23 +110,60 @@ function OverrideForm({ occurrence, accounts, busy, onSubmit }: {
   </form>;
 }
 
-function ReceiptForm({ occurrence, receipt, accounts, busy, onSubmit }: {
+function ReceiptForm({ occurrence, receipt, accounts, busy, error, onSubmit }: {
   occurrence: FinanceIncomeOccurrence;
   receipt?: FinanceIncomeReceipt;
   accounts: FinanceOverview["accounts"];
   busy: boolean;
-  onSubmit: (value: { actualAmount: string; actualDate: string; destinationAccountId: string; notes: string }) => Promise<void>;
+  error: string | null;
+  onSubmit: (value: { operationId: string; postToAccount: boolean; actualAmount: string; actualDate: string; destinationAccountId: string; notes: string }) => Promise<void>;
 }) {
   const [actualAmount, setActualAmount] = useState(dollars(receipt?.actualAmountMinor ?? occurrence.expectedAmountMinor));
   const [actualDate, setActualDate] = useState(receipt?.actualDate ?? occurrence.expectedDate);
   const [destinationAccountId, setDestinationAccountId] = useState(receipt?.destinationAccountId ?? occurrence.destinationAccountId);
   const [notes, setNotes] = useState(receipt?.notes ?? "");
-  return <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void onSubmit({ actualAmount, actualDate, destinationAccountId, notes }); }}>
-    <div className="rounded-2xl bg-muted/50 p-3 text-sm"><p className="font-medium">Records an income fact only</p><p className="mt-1 text-muted-foreground">This will not change the account balance. Reconcile the account separately if its reported balance does not already include this deposit.</p></div>
+  const [postToAccount, setPostToAccount] = useState(receipt?.balanceEffect === "deposit");
+  const [operationId] = useState(() => crypto.randomUUID());
+  const destination = accounts.find(item => item.id === destinationAccountId);
+  const canReceive = destination && !destination.isArchived && destination.type !== "credit_card";
+  let preview: ReturnType<typeof depositChanges<(typeof accounts)[number]>> | string;
+  try {
+    preview = depositChanges(accounts, receipt, {
+      destinationAccountId, balanceEffect: postToAccount ? "deposit" : "record_only",
+      actualAmountMinor: parseMoneyToMinor(actualAmount),
+    });
+  } catch (cause) {
+    preview = cause instanceof Error ? cause.message : "Check the amount and account.";
+  }
+  const blocked = busy || !canReceive || typeof preview === "string";
+  return <form className="space-y-4" onSubmit={(event) => {
+    event.preventDefault();
+    if (!blocked) void onSubmit({ operationId, actualAmount, actualDate, destinationAccountId, notes, postToAccount });
+  }}>
     <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="receipt-amount">Actual amount</Label><Input id="receipt-amount" required inputMode="decimal" value={actualAmount} onChange={(event) => setActualAmount(event.target.value)} /></div><div className="space-y-2"><Label htmlFor="receipt-date">Actual date</Label><Input id="receipt-date" required type="date" value={actualDate} onChange={(event) => setActualDate(event.target.value)} /></div></div>
     <div className="space-y-2"><Label>Destination account</Label><Select value={destinationAccountId} onValueChange={(next) => next && setDestinationAccountId(next)}><SelectTrigger className="w-full"><span className="line-clamp-1 text-left">{accounts.find((account) => account.id === destinationAccountId)?.name ?? "Choose account"}</span></SelectTrigger><SelectContent>{accounts.filter((account) => account.type !== "credit_card" && !account.isArchived).map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent></Select></div>
+    <fieldset className="space-y-2" disabled={busy}>
+      <legend className="text-sm font-medium">Update the account balance?</legend>
+      <div className="flex flex-wrap gap-2 [&_button]:min-h-11">
+        <Button type="button" variant={postToAccount ? "outline" : "default"} aria-pressed={!postToAccount}
+          onClick={() => setPostToAccount(false)}>Record only</Button>
+        <Button type="button" variant={postToAccount ? "default" : "outline"} aria-pressed={postToAccount}
+          onClick={() => setPostToAccount(true)}>Deposit into account</Button>
+      </div>
+      <p className="text-xs text-muted-foreground">{postToAccount
+        ? "Updates the balance in Finance now. Choose Record only if the deposit is already included."
+        : receipt?.balanceEffect === "deposit"
+          ? "Saving will reverse the earlier deposit and keep the income record."
+          : "Choose this if the account balance already includes this income."}</p>
+      {!canReceive && <p role="alert" className="text-sm text-destructive">Choose an active checking, savings, cash or wallet account.</p>}
+      {typeof preview === "string" ? <p role="alert" className="text-sm text-destructive">{preview}</p> :
+        preview.map(({ account, balance }) => <p key={account.id} aria-live="polite" className="rounded-xl bg-muted p-3 text-sm tabular-nums">
+          {account.name}: {formatMinorCurrency(account.currentBalanceMinor)} to <strong>{formatMinorCurrency(balance)}</strong> after saving
+        </p>)}
+    </fieldset>
     <div className="space-y-2"><Label htmlFor="receipt-notes">Notes</Label><Input id="receipt-notes" maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} /></div>
-    <Button type="submit" className="w-full" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{receipt ? "Save correction" : "Record received income"}</Button>
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <Button type="submit" className="w-full" disabled={blocked}>{busy && <Loader2 className="animate-spin" />}{receipt ? "Save correction" : postToAccount ? "Confirm deposit" : "Record received income"}</Button>
   </form>;
 }
 
@@ -146,17 +187,17 @@ export function IncomePageContent() {
   const received = data?.occurrences.filter((item) => item.status === "received") ?? [];
   const cancelled = data?.occurrences.filter((item) => item.status === "cancelled") ?? [];
   return <div className="space-y-6">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight">Income</h1><p className="mt-1 text-sm text-muted-foreground">Expected paydays and received-income facts, kept separate from reconciled balances.</p></div><div className="flex flex-wrap gap-2"><Link href="/finance" className={buttonVariants({ variant: "outline" })}>Finance overview</Link><Link href="/finance/paychecks" className={buttonVariants({ variant: "outline" })}><CalendarClock />Paycheck planner</Link><Button type="button" onClick={() => setModal({ kind: "schedule" })}><Plus />Add income</Button></div></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight">Income</h1><p className="mt-1 text-sm text-muted-foreground">Track expected paydays and choose whether to deposit received income.</p></div><div className="flex flex-wrap gap-2"><Link href="/finance" className={buttonVariants({ variant: "outline" })}>Finance overview</Link><Link href="/finance/paychecks" className={buttonVariants({ variant: "outline" })}><CalendarClock />Paycheck planner</Link><Button type="button" onClick={() => setModal({ kind: "schedule" })}><Plus />Add income</Button></div></div>
     {message && <p role="status" className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">{message}</p>}
     {error && <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
     {loading ? <div className="flex justify-center py-16"><Loader2 className="animate-spin text-muted-foreground" /></div> : <>
-      <section className="space-y-3"><div><h2 className="text-lg font-semibold">Upcoming expected income</h2><p className="text-sm text-muted-foreground">Projections never increase account balances.</p></div>{expected.length ? <div className="grid gap-3 lg:grid-cols-2">{expected.map((item) => <Card key={item.id} size="sm"><CardContent className="space-y-3 py-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{item.sourceName}</p><p className="text-sm text-muted-foreground">Expected {formatDate(item.expectedDate)} · {accountName.get(item.destinationAccountId) ?? "Unknown account"}</p>{item.expectedDate !== item.scheduledDate && <p className="text-xs text-amber-700 dark:text-amber-300">Adjusted from {formatDate(item.scheduledDate)}</p>}</div><p className="font-semibold tabular-nums">{formatMinorCurrency(item.expectedAmountMinor)}</p></div><div className="flex flex-wrap gap-2"><Button size="xs" onClick={() => setModal({ kind: "receipt", occurrence: item })}><Check />Record received</Button><Button size="xs" variant="outline" onClick={() => setModal({ kind: "override", occurrence: item })}><Pencil />Adjust payday</Button><Button size="xs" variant="ghost" onClick={() => void perform(() => updateIncomeOccurrence(item.id, { action: "cancel", expectedVersion: item.version, note: "Skipped manually" }), "Expected income cancelled.")}><Archive />Skip</Button></div></CardContent></Card>)}</div> : <Card size="sm"><CardContent className="py-10 text-center text-sm text-muted-foreground">No expected income in this range.</CardContent></Card>}</section>
-      {received.length > 0 && <section className="space-y-3"><div><h2 className="text-lg font-semibold">Received income</h2><p className="text-sm text-muted-foreground">Recorded facts; balance effect is always “record only.”</p></div><div className="grid gap-3 lg:grid-cols-2">{received.map((item) => { const receipt = activeReceipts.get(item.id); return <Card key={item.id} size="sm"><CardContent className="flex items-start justify-between gap-3 py-4"><div><p className="font-semibold">{item.sourceName}</p><p className="text-sm text-muted-foreground">{receipt ? `${formatDate(receipt.actualDate)} · ${accountName.get(receipt.destinationAccountId) ?? "Unknown account"}` : "Receipt unavailable"}</p><p className="mt-1 text-xs text-muted-foreground">Account balance unchanged by this record</p></div><div className="text-right"><p className="font-semibold tabular-nums">{receipt ? formatMinorCurrency(receipt.actualAmountMinor) : "—"}</p>{receipt && <Button className="mt-2" size="xs" variant="outline" onClick={() => setModal({ kind: "receipt", occurrence: item, receipt })}><RotateCcw />Correct</Button>}</div></CardContent></Card>; })}</div></section>}
+      <section className="space-y-3"><div><h2 className="text-lg font-semibold">Upcoming expected income</h2><p className="text-sm text-muted-foreground">Projections never increase account balances.</p></div>{expected.length ? <div className="grid gap-3 lg:grid-cols-2">{expected.map((item) => <Card key={item.id} size="sm"><CardContent className="space-y-3 py-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{item.sourceName}</p><p className="text-sm text-muted-foreground">Expected {formatDate(item.expectedDate)} · {accountName.get(item.destinationAccountId) ?? "Unknown account"}</p>{item.expectedDate !== item.scheduledDate && <p className="text-xs text-amber-700 dark:text-amber-300">Adjusted from {formatDate(item.scheduledDate)}</p>}</div><p className="font-semibold tabular-nums">{formatMinorCurrency(item.expectedAmountMinor)}</p></div><div className="flex flex-wrap gap-2"><Button size="xs" onClick={() => { setError(null); setModal({ kind: "receipt", occurrence: item }); }}><Check />Record received</Button><Button size="xs" variant="outline" onClick={() => setModal({ kind: "override", occurrence: item })}><Pencil />Adjust payday</Button><Button size="xs" variant="ghost" onClick={() => void perform(() => updateIncomeOccurrence(item.id, { action: "cancel", expectedVersion: item.version, note: "Skipped manually" }), "Expected income cancelled.")}><Archive />Skip</Button></div></CardContent></Card>)}</div> : <Card size="sm"><CardContent className="py-10 text-center text-sm text-muted-foreground">No expected income in this range.</CardContent></Card>}</section>
+      {received.length > 0 && <section className="space-y-3"><div><h2 className="text-lg font-semibold">Received income</h2><p className="text-sm text-muted-foreground">Only receipts marked Deposited update account balances.</p></div><div className="grid gap-3 lg:grid-cols-2">{received.map((item) => { const receipt = activeReceipts.get(item.id); return <Card key={item.id} size="sm"><CardContent className="flex items-start justify-between gap-3 py-4"><div><p className="font-semibold">{item.sourceName}</p><p className="text-sm text-muted-foreground">{receipt ? `${formatDate(receipt.actualDate)} · ${accountName.get(receipt.destinationAccountId) ?? "Unknown account"}` : "Receipt unavailable"}</p><p className="mt-1 text-xs text-muted-foreground">{receipt?.balanceEffect === "deposit" ? "Deposited" : "Recorded only"}</p></div><div className="text-right"><p className="font-semibold tabular-nums">{receipt ? formatMinorCurrency(receipt.actualAmountMinor) : "—"}</p>{receipt && <Button className="mt-2" size="xs" variant="outline" onClick={() => { setError(null); setModal({ kind: "receipt", occurrence: item, receipt }); }}><RotateCcw />Correct</Button>}</div></CardContent></Card>; })}</div></section>}
       {cancelled.length > 0 && <details><summary className="cursor-pointer text-sm font-medium text-muted-foreground">Skipped or cancelled income ({cancelled.length})</summary><div className="mt-3 grid gap-3 lg:grid-cols-2">{cancelled.map((item) => <Card key={item.id} size="sm"><CardContent className="flex items-center justify-between gap-3 py-4"><div><p className="font-semibold">{item.sourceName}</p><p className="text-sm text-muted-foreground">Originally expected {formatDate(item.expectedDate)}</p></div><Button size="xs" variant="outline" onClick={() => void perform(() => updateIncomeOccurrence(item.id, { action: "restore", expectedVersion: item.version, note: "Expected income restored" }), "Expected income restored.")}><RotateCcw />Restore</Button></CardContent></Card>)}</div></details>}
       <section className="space-y-3"><h2 className="text-lg font-semibold">Income schedules</h2>{data?.schedules.length ? <div className="grid gap-3 lg:grid-cols-2">{data.schedules.map((schedule) => <Card key={schedule.id} size="sm" className={!schedule.isActive ? "opacity-65" : undefined}><CardHeader className="grid-cols-[1fr_auto]"><div><CardTitle>{schedule.name}</CardTitle><CardDescription>{recurrenceLabel(schedule)} · {accountName.get(schedule.destinationAccountId) ?? "Unknown account"}</CardDescription></div><p className="font-semibold tabular-nums">{formatMinorCurrency(schedule.expectedAmountMinor)}</p></CardHeader><CardContent className="flex flex-wrap gap-2"><Button size="xs" variant="outline" onClick={() => setModal({ kind: "schedule", schedule })}><Pencil />Edit</Button><Button size="xs" variant="ghost" onClick={() => void perform(() => updateIncomeSchedule(schedule.id, { name: schedule.name, expectedAmount: dollars(schedule.expectedAmountMinor), destinationAccountId: schedule.destinationAccountId, recurrenceType: schedule.recurrence.type === "weekly" ? schedule.recurrence.intervalWeeks === 2 ? "biweekly" : "weekly" : schedule.recurrence.type, weekday: schedule.recurrence.type === "weekly" ? schedule.recurrence.weekday : 1, firstDay: schedule.recurrence.type === "semimonthly" ? schedule.recurrence.firstDay : 1, secondDay: schedule.recurrence.type === "semimonthly" ? schedule.recurrence.secondDay : 15, dayOfMonth: schedule.recurrence.type === "monthly" ? schedule.recurrence.dayOfMonth : 1, oneTimeDate: schedule.recurrence.type === "one_time" ? schedule.recurrence.date : schedule.startDate, startDate: schedule.startDate, endDate: schedule.endDate ?? "", notes: schedule.notes ?? "", isActive: !schedule.isActive, expectedVersion: schedule.version }), schedule.isActive ? "Income schedule deactivated." : "Income schedule restored.")}><RotateCcw />{schedule.isActive ? "Deactivate" : "Restore"}</Button></CardContent></Card>)}</div> : <p className="text-sm text-muted-foreground">No income schedules yet.</p>}</section>
     </>}
     {modal?.kind === "schedule" && <FinanceModal title={modal.schedule ? "Edit income schedule" : "Add income schedule"} onClose={() => setModal(null)}><ScheduleForm schedule={modal.schedule} accounts={overview?.accounts ?? []} busy={busy} onSubmit={(value) => modal.schedule ? perform(() => updateIncomeSchedule(modal.schedule!.id, { ...value, isActive: modal.schedule!.isActive, expectedVersion: modal.schedule!.version }), "Income schedule updated.") : perform(() => createIncomeSchedule(value), "Income schedule added.")} /></FinanceModal>}
     {modal?.kind === "override" && <FinanceModal title={`Adjust ${modal.occurrence.sourceName}`} onClose={() => setModal(null)}><OverrideForm occurrence={modal.occurrence} accounts={overview?.accounts ?? []} busy={busy} onSubmit={(value) => perform(() => updateIncomeOccurrence(modal.occurrence.id, { action: "override", expectedVersion: modal.occurrence.version, ...value }), "Expected income adjusted.")} /></FinanceModal>}
-    {modal?.kind === "receipt" && <FinanceModal title={modal.receipt ? "Correct received income" : "Record received income"} onClose={() => setModal(null)}><ReceiptForm occurrence={modal.occurrence} receipt={modal.receipt} accounts={overview?.accounts ?? []} busy={busy} onSubmit={(value) => perform(() => modal.receipt ? correctIncomeReceipt(modal.occurrence.id, { ...value, expectedOccurrenceVersion: modal.occurrence.version, previousReceiptId: modal.receipt!.id }) : recordIncomeReceipt(modal.occurrence.id, { ...value, expectedOccurrenceVersion: modal.occurrence.version }), modal.receipt ? "Income receipt corrected. Account balance was not changed." : "Income recorded. Account balance was not changed.")} /></FinanceModal>}
+    {modal?.kind === "receipt" && <FinanceModal title={modal.receipt ? "Correct received income" : "Record received income"} onClose={() => setModal(null)}><ReceiptForm occurrence={modal.occurrence} receipt={modal.receipt} error={error} accounts={overview?.accounts ?? []} busy={busy} onSubmit={(value) => perform(() => modal.receipt ? correctIncomeReceipt(modal.occurrence.id, { ...value, expectedOccurrenceVersion: modal.occurrence.version, previousReceiptId: modal.receipt!.id }) : recordIncomeReceipt(modal.occurrence.id, { ...value, expectedOccurrenceVersion: modal.occurrence.version }), modal.receipt ? "Income correction saved." : value.postToAccount ? "Income deposited." : "Income recorded without a balance change.")} /></FinanceModal>}
   </div>;
 }
