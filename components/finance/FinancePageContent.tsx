@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import {
   AlertTriangle,
   Archive,
@@ -184,6 +186,10 @@ function AccountSnapshot({ account }: { account: AccountOverview }) {
   );
 }
 
+const ScenarioPreview = process.env.NODE_ENV === "development"
+  ? dynamic(() => import("./ScenarioPreview").then(module => module.ScenarioPreview))
+  : null;
+
 export function FinancePageContent({ userId, accountId }: { userId: string; accountId?: string }) {
   const [overview, setOverview] = useState<FinanceOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -239,7 +245,8 @@ export function FinancePageContent({ userId, accountId }: { userId: string; acco
     ?? overview?.archivedAccounts.find(item => item.id === accountId);
 
   return <>
-    {accountId ? <Link href="/finance#accounts" className={buttonVariants({ variant: "outline" })}><ArrowLeft />All accounts</Link> : <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold tracking-tight">Finance</h1><p className="mt-1 text-sm text-muted-foreground">Physical balances, virtual allocations, and upcoming funding readiness.</p></div><div className="flex flex-wrap gap-2"><Link href="/finance/income" className={buttonVariants({ variant: "outline" })}>Income</Link><Link href="/finance/paychecks" className={buttonVariants({ variant: "outline" })}>Paycheck planner</Link><Link href="/finance/obligations" className={buttonVariants({ variant: "outline" })}><CalendarClock />Obligations</Link><Link href="/finance#bills" className={buttonVariants({ variant: "outline" })}>Monthly bills</Link><Button variant="outline" onClick={() => void openModal({ kind: "opening" })}>Import snapshot</Button><Button variant="outline" onClick={() => void openModal({ kind: "snapshotExport" })}><Download />Export snapshot</Button><Button onClick={() => void openModal({ kind: "account" })}><Plus />Add account</Button></div></div>}
+    {ScenarioPreview && !accountId && <ScenarioPreview />}
+    {accountId ? <Link href="/finance#accounts" className={buttonVariants({ variant: "outline" })}><ArrowLeft />All accounts</Link> : <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold tracking-tight">Finance</h1><p className="mt-1 text-sm text-muted-foreground">Physical balances, virtual allocations, and upcoming funding readiness.</p></div><div className="flex flex-wrap gap-2"><Link href="/finance/spending" className={buttonVariants({ variant: "outline" })}>Spending</Link><Link href="/finance/income" className={buttonVariants({ variant: "outline" })}>Income</Link><Link href="/finance/paychecks" className={buttonVariants({ variant: "outline" })}>Paycheck planner</Link><Link href="/finance/obligations" className={buttonVariants({ variant: "outline" })}><CalendarClock />Obligations</Link><Link href="/finance#bills" className={buttonVariants({ variant: "outline" })}>Monthly bills</Link><Button variant="outline" onClick={() => void openModal({ kind: "opening" })}>Import snapshot</Button><Button variant="outline" onClick={() => void openModal({ kind: "snapshotExport" })}><Download />Export snapshot</Button><Button onClick={() => void openModal({ kind: "account" })}><Plus />Add account</Button></div></div>}
     {message && <p role="status" className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">{message}</p>}
     {error && <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
     {loading ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <div key={index} className="h-32 animate-pulse rounded-4xl bg-muted" />)}</div> : overview && <>

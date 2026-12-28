@@ -1,3 +1,4 @@
+import { validateSpendingSnapshot } from "./spending-snapshot.ts";
 import { FinanceError } from "./errors.ts";
 import { assertCalendarDate, calendarDayDifference, isValidTimeZone } from "./obligation-dates.ts";
 import {
@@ -91,7 +92,7 @@ export function financialSnapshotValidationErrors(value: unknown) {
   if (!isRecord(value)) return ["root"];
   if (!hasExactKeys(value, [
     "schemaVersion", "metadata", "summary", "accounts", "savingsBuckets", "obligations",
-    "income", "paycheckPlans", "warnings", "limitations",
+    "income", "paycheckPlans", "spending", "warnings", "limitations",
   ])) errors.push("root.keys");
   if (value.schemaVersion !== financialSnapshotSchemaVersion) errors.push("schemaVersion");
   if (!isRecord(value.metadata)) errors.push("metadata");
@@ -110,6 +111,16 @@ export function financialSnapshotValidationErrors(value: unknown) {
   if (typeof metadata.snapshotId !== "string" || typeof metadata.generatedAt !== "string"
     || typeof metadata.financialAsOfDate !== "string" || typeof metadata.userTimeZone !== "string"
     || metadata.currency !== "USD" || !isSafeInteger(metadata.financialStateVersion)) errors.push("metadata.fields");
+  const range = metadata.requestedRange;
+  if (!isRecord(range) || typeof range.dateFrom !== "string" || typeof range.dateTo !== "string" ||
+      typeof metadata.financialAsOfDate !== "string" || !Number.isInteger(range.maxItemsPerSection) ||
+      Number(range.maxItemsPerSection) < 1 || Number(range.maxItemsPerSection) > snapshotLimits.maximumItemsPerSection ||
+      !validateSpendingSnapshot(value.spending, { dateFrom: range.dateFrom, dateTo: range.dateTo,
+        asOfDate: metadata.financialAsOfDate, maxItemsPerSection: Number(range.maxItemsPerSection) })) errors.push("spending");
+  if (!isRecord(metadata.coverage) || metadata.coverage.spendingAnalytics !== "supported" ||
+      !Array.isArray(metadata.truncatedSections) || !isRecord(value.spending) ||
+      metadata.truncatedSections.includes("spendingAnalytics") !== value.spending.truncated ||
+      !Array.isArray(metadata.omittedSections) || metadata.omittedSections.includes("spendingAnalytics")) errors.push("metadata.spending");
   const income = value.income;
   if (!hasExactKeys(income, ["schedules", "expected", "received"])) errors.push("income.keys");
   if (!Array.isArray(income.schedules) || !Array.isArray(income.expected) || !Array.isArray(income.received)) errors.push("income.fields");

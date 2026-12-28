@@ -239,3 +239,30 @@ Possible additions include:
 * Financial alerts
 
 These should be introduced only as they become useful.
+
+## Spending
+
+Open **Finance** > **Spending** (`/finance/spending`). The initial range runs from the
+first day of the local month through today. Apply dates to load other periods.
+The dashboard loads at most 5,000 records and asks for a narrower range on
+overflow. Search and category filters affect both history and analysis.
+
+Record a positive USD expense or refund on its posting date. Refunds reduce net
+in the period of receipt. Category percentages use gross expenses. Averages
+divide category net by all complete calendar months in the filtered range,
+including months with zero activity, rounded to cents with halves away from zero.
+The current month, future months and clipped months are partial. Month changes
+compare adjacent complete months. Activity weeks start Monday.
+
+The server writes `users/{uid}/financeSpending/{id}` and
+`users/{uid}/financeSpendingSettings/categories`. An absent catalog resolves
+to 16 stable defaults. The first successful entry or catalog change stores the
+catalog. Keep default IDs stable across releases. Archiving preserves the ID
+and its historical entries. The authenticated Finance endpoint validates
+same-origin writes and checks versions and references within a transaction.
+A state revision accompanies each mutation. Payment accounts are references only.
+Spending has no effect on account reconciliation, buckets or funding plans.
+
+Deploy the app and Firestore rules together. The date filter uses the automatic
+single-field date index. No migration or seeding command is necessary.
+See [snapshot v2](finance-snapshot.md) for export coverage.

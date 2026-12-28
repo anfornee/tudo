@@ -409,3 +409,13 @@ export function transitionPaycheckPlan(plan: Pick<PaycheckPlan, "id" | "version"
     body: JSON.stringify({ operationId: crypto.randomUUID(), action, expectedVersion: plan.version }),
   });
 }
+
+export function loadSpending(from: string, to: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ from, to });
+  return request<import("./spending").SpendingData & { truncated: boolean }>(
+    "/api/finance/spending?" + query, { signal });
+}
+
+export function writeSpending(command: import("./spending").SpendingCommand) {
+  return request<{ ok: true }>("/api/finance/spending", { method: "POST", body: JSON.stringify(command) });
+}

@@ -1,3 +1,4 @@
+import { spendingSnapshot, type SpendingSource } from "./spending-snapshot.ts";
 import { randomUUID } from "node:crypto";
 
 import { calculateObligationFunding } from "./obligation-calculations.ts";
@@ -29,6 +30,7 @@ import type {
 } from "./types.ts";
 
 export interface FinancialSnapshotSource {
+  spending?: SpendingSource;
   overview: FinanceOverview;
   obligations: FinanceObligation[];
   obligationOccurrences: ObligationOccurrence[];
@@ -383,22 +385,25 @@ export function buildFinancialSnapshot(
       message: `Paycheck plan ${plan.id} has not been updated for more than 14 days.`,
     });
   }
+  const spending = spendingSnapshot(source.spending ?? { entries: [], categories: [] }, options);
+  if (spending.truncated) truncated.add("spendingAnalytics");
   if (truncated.size) warnings.push({
     code: "snapshot_results_truncated", severity: "warning", section: "accounts", entityId: null,
     message: "One or more snapshot sections were truncated at the configured result limit; inspect metadata.truncatedSections.",
   });
 
-  const unsupported: SnapshotSection[] = ["transactions", "spendingAnalytics", "budgets", "debtDetails"];
+  const unsupported: SnapshotSection[] = ["transactions", "budgets", "debtDetails"];
   const coverage = {
     accounts: "supported", savingsBuckets: "supported", obligations: "supported",
     incomeSchedules: "supported", expectedIncome: "supported", receivedIncome: "supported",
-    paycheckPlans: "supported", transactions: "unsupported", spendingAnalytics: "unsupported",
+    paycheckPlans: "supported", transactions: "unsupported", spendingAnalytics: "supported",
     budgets: "unsupported", debtDetails: "unsupported",
   } as const;
   const expectedUnpaid = funded.filter((item) => item.status === "expected");
   const overdue = expectedUnpaid.filter((item) => item.displayStatus === "overdue");
   const activeAssetBuckets = includedBuckets.filter((bucket) => !bucket.isArchived);
   const snapshot: FinancialSnapshot = {
+    spending,
     schemaVersion: financialSnapshotSchemaVersion,
     metadata: {
       snapshotId,
@@ -451,7 +456,7 @@ export function buildFinancialSnapshot(
     warnings,
     limitations: [
       { code: "no_general_transaction_history", section: "transactions", description: "Tudo does not yet store a comprehensive normalized transaction ledger." },
-      { code: "no_spending_analytics", section: "spendingAnalytics", description: "Category spending and budget-versus-actual analytics are unavailable; obligation totals are projections, not spending totals." },
+      { code: "record_only_spending", section: "spendingAnalytics", description: "Manual records only. Totals cover included entries. Truncated results are partial. Notes, tags and payment references are excluded." },
       { code: "no_budget_model", section: "budgets", description: "Tudo does not yet store budget period targets." },
       { code: "no_debt_detail_model", section: "debtDetails", description: "Liability account balances are available, but APR, payoff terms, and principal-versus-interest detail are not stored." },
       { code: "external_fact_reconciliation_not_provable", section: "accounts", description: "The current model cannot reliably prove that every external income or payment fact is reflected in a later account reconciliation." },

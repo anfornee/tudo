@@ -1,3 +1,4 @@
+import { readSpending } from "./spending-store.ts";
 import type { Firestore } from "@google-cloud/firestore";
 
 import { FinanceError } from "./errors.ts";
@@ -38,7 +39,7 @@ export async function buildFinancialSnapshotForUser(
   const consistent = await readWithConsistentFinanceRevision(
     async () => (await getFinanceRevision(database, userId)).revision,
     async () => {
-    const [overview, obligationData, incomeData, planData] = await Promise.all([
+    const [overview, obligationData, incomeData, spending, planData] = await Promise.all([
       getFinanceOverview(database, userId),
       getStoredObligationSnapshotData(database, userId, {
         dateTo: options.dateTo,
@@ -51,6 +52,7 @@ export async function buildFinancialSnapshotForUser(
         asOfDate: options.asOfDate,
         limit: options.maxItemsPerSection,
       }),
+      readSpending(database, userId, options.dateFrom, options.dateTo, options.maxItemsPerSection),
       getStoredPaycheckPlansForSnapshot(database, userId, options.maxItemsPerSection),
     ]);
     const truncatedSections: SnapshotSection[] = [];
@@ -60,6 +62,7 @@ export async function buildFinancialSnapshotForUser(
     if (incomeData.receiptsTruncated) truncatedSections.push("receivedIncome");
     if (planData.truncated) truncatedSections.push("paycheckPlans");
     return { revision: overview.revision, value: {
+      spending,
       overview,
       obligations: obligationData.obligations,
       obligationOccurrences: obligationData.occurrences,

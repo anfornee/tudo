@@ -1,3 +1,4 @@
+import type { SpendingSnapshot } from "./spending-snapshot.ts";
 import type {
   BucketAvailabilityClass,
   BucketPurpose,
@@ -11,7 +12,7 @@ import type {
   PaycheckPlanStatus,
 } from "./types.ts";
 
-export const financialSnapshotSchemaVersion = "1.0.0" as const;
+export const financialSnapshotSchemaVersion = "2.0.0" as const;
 
 export type SnapshotSection =
   | "accounts"
@@ -51,6 +52,7 @@ export interface SnapshotLimitation {
 }
 
 export interface FinancialSnapshot {
+  spending: SpendingSnapshot;
   schemaVersion: typeof financialSnapshotSchemaVersion;
   metadata: {
     snapshotId: string;
@@ -225,13 +227,13 @@ export interface FinancialSnapshot {
 
 export const financialSnapshotJsonSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://tudo.local/schemas/finance-snapshot-1.0.0.json",
+  $id: "https://tudo.local/schemas/finance-snapshot-2.0.0.json",
   title: "Tudo Financial Snapshot",
   type: "object",
   additionalProperties: false,
   required: [
     "schemaVersion", "metadata", "summary", "accounts", "savingsBuckets",
-    "obligations", "income", "paycheckPlans", "warnings", "limitations",
+    "obligations", "income", "paycheckPlans", "spending", "warnings", "limitations",
   ],
   properties: {
     schemaVersion: { const: financialSnapshotSchemaVersion },
@@ -241,6 +243,7 @@ export const financialSnapshotJsonSchema = {
     savingsBuckets: { type: "array" },
     obligations: { type: "array" },
     income: { type: "object" },
+    spending: { type: "object" },
     paycheckPlans: { type: "array" },
     warnings: { type: "array" },
     limitations: { type: "array" },

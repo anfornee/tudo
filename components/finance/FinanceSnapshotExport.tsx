@@ -98,7 +98,7 @@ export function FinanceSnapshotExport() {
 
     <div>
       <p className="font-medium">Included information</p>
-      <p className="mt-1 text-sm text-muted-foreground">Current account balances and buckets, obligation funding, expected and received income, recent paycheck plans, data-quality warnings, and explicit capability limitations.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Current account balances and buckets, obligation funding, expected and received income, recent paycheck plans, spending records with merchant descriptions, data-quality warnings, and explicit capability limitations.</p>
     </div>
 
     {error && <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
@@ -108,6 +108,7 @@ export function FinanceSnapshotExport() {
         <div><p className="text-muted-foreground">Unallocated cash</p><p className="font-semibold tabular-nums">{formatMinorCurrency(snapshot.summary.actual.totalUnallocatedCashMinor)}</p></div>
         <div><p className="text-muted-foreground">Upcoming obligations</p><p className="font-semibold tabular-nums">{formatMinorCurrency(snapshot.summary.projected.upcomingObligationTotalMinor)}</p></div>
         <div><p className="text-muted-foreground">Expected income</p><p className="font-semibold tabular-nums">{formatMinorCurrency(snapshot.summary.projected.expectedUpcomingIncomeMinor)}</p></div>
+        <div><p className="text-muted-foreground">Net spending {snapshot.spending.truncated && "(partial)"}</p><p className="font-semibold tabular-nums">{formatMinorCurrency(snapshot.spending.netMinor)}</p></div>
       </div>
       <div>
         <p className="font-medium">Warnings and limitations</p>

@@ -4,7 +4,7 @@
 
 Finance Phase 4 introduced the provider-independent financial snapshot service and
 authenticated JSON download on December 17, 2026. The current contract version is
-`1.0.0`.
+`2.0.0`.
 
 The snapshot is a read-only view of Tudo-owned finance data. It is used by the
 Finance export interface and is intentionally independent of React, ChatGPT, MCP,
@@ -14,7 +14,7 @@ provider.
 The canonical TypeScript contract and runtime validation live in
 `lib/finance/snapshot-types.ts` and `lib/finance/snapshot-validation.ts`. A
 representative, entirely synthetic fixture is available at
-`lib/finance/fixtures/financial-snapshot.v1.synthetic.json`.
+`lib/finance/fixtures/financial-snapshot.v2.synthetic.json`.
 
 ## Export interface and endpoint
 
@@ -30,7 +30,7 @@ Supported query parameters:
 | Parameter | Meaning | Default and limit |
 | --- | --- | --- |
 | `asOf` | Financial calendar date, `YYYY-MM-DD` | Current UTC date if omitted; the Finance UI always supplies the browser date. |
-| `from` | Inclusive obligation and expected-income reporting start | `asOf`. |
+| `from` | Inclusive spending, obligation and expected-income reporting start | `asOf`. |
 | `to` | Inclusive reporting end | 30 days after `asOf`; at most 366 days after `from`. |
 | `historyFrom` | Inclusive received-income and recent-plan history start | 30 days before `asOf`; at most 366 history days. |
 | `timeZone` | Valid IANA timezone | `UTC` if omitted; the Finance UI supplies the browser timezone. |
@@ -47,7 +47,7 @@ is not treated as the explicit export action.
 
 ```json
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "2.0.0",
   "metadata": {},
   "summary": { "actual": {}, "projected": {} },
   "accounts": [],
@@ -55,6 +55,7 @@ is not treated as the explicit export action.
   "obligations": [],
   "income": { "schedules": [], "expected": [], "received": [] },
   "paycheckPlans": [],
+  "spending": { "entries": [], "categories": [], "byCategory": [], "monthly": [], "expensesMinor": 0, "refundsMinor": 0, "netMinor": 0, "count": 0, "truncated": false },
   "warnings": [],
   "limitations": []
 }
@@ -67,7 +68,7 @@ entry in `limitations`. Unsupported data is not represented as a misleading zero
 
 ## Common value conventions
 
-- All monetary fields end in `Minor` and are safe integers. In schema `1.0.0`, the
+- All monetary fields end in `Minor` and are safe integers. In schema `2.0.0`, the
   currency is `USD`, the minor-unit name is `cent`, and 100 minor units equal one
   major unit. Consumers must not parse or sum formatted currency strings.
 - Calendar dates use `YYYY-MM-DD`. Instants use UTC RFC 3339 strings.
@@ -192,8 +193,19 @@ human-readable message. Current detection includes:
 - draft/planned paycheck plans older than 14 days;
 - result truncation.
 
-Version `1.0.0` explicitly reports that comprehensive transactions, category
-spending, budget-versus-actual analysis, and detailed debt terms are unavailable.
+Version 2.0.0 adds a required spending object. Version 1 exports keep their original
+shape. Strict consumers must select a parser by schemaVersion. The general ledger,
+budgets and debt details are still unsupported.
+
+Spending covers manual expenses and refunds by posting date, inclusive of both
+reporting dates. It includes merchant descriptions and category definitions,
+including archived categories needed for historical interpretation. Payment account
+references, notes, tags, timestamps and record versions stay private. Each section
+is limited by the requested limit. The export prioritizes referenced categories
+when space is limited. Totals describe the included records only. Inspect
+spending.truncated and metadata.truncatedSections before using totals. Monthly
+summaries mark clipped periods and the as-of month as partial. Refunds reduce net
+in their posting month. These records do not affect reconciled balances.
 
 ## Consistency and side effects
 
@@ -228,12 +240,11 @@ plan, writes an export document, or creates a cloud file.
 
 ## Deployment
 
-Deploy the application containing the new Route Handler and UI. No dependency,
-environment variable, secret, Firestore collection, security-rule change, Storage
-rule, or compound index is required. The new Firestore reads use existing
-single-field indexes. Deploying the existing pending Finance phases still requires
-the already-modified `firestore.rules` and `firestore.indexes.json` described in
-the foundation documentation.
+Deploy the app and Firestore rules together. Spending uses the UID-scoped
+financeSpending and financeSpendingSettings collections documented in
+[Finance](finance.md). A report reads the date index and category document
+without creating defaults. No additional composite index, migration or secret
+is required.
 
 ## Manual verification
 
@@ -243,7 +254,7 @@ the foundation documentation.
 3. Review the preview totals, warnings, limitation count, schema version, and
    finance revision.
 4. Change the dates and include-archived option; refresh the preview.
-5. Download JSON and confirm the descriptive filename and `1.0.0` top-level shape.
+5. Download JSON and confirm the descriptive filename and `2.0.0` top-level shape.
 6. Confirm expected income and draft plans do not change actual balances or bucket
    values.
 7. For a shared bucket, confirm funded amounts never exceed the bucket allocation.
