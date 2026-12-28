@@ -48,7 +48,7 @@ export function OpeningImport({ busy, apply }: { busy: boolean; apply: (action: 
       <div className="max-h-[45dvh] space-y-4 overflow-auto">
         {preview.data.changes.map(account => <section key={account.name}>
           <strong>{account.name} · {money(account.before)} → {money(account.after)}</strong>
-          {account.additions.map(row => <p key={row.name}>{row.name} {row.create && "(new)"} +{money(row.amountMinor)} → {money(row.amount)}</p>)}
+          {account.additions.map(row => <p key={row.name}>{row.name} {row.create && "(new)"} {row.amountMinor < 0 ? "Release" : "Add"} {money(Math.abs(row.amountMinor))} → {money(row.amount)}</p>)}
           <p>Free after allocation · {money(account.free)}</p>
         </section>)}
       </div>

@@ -32,8 +32,8 @@ export function parseAllocationFile(file: unknown) {
       const name = line.name.trim();
       check(name && name.length <= 100 && !names.has(name.toLowerCase()));
       names.add(name.toLowerCase());
-      const amountMinor = cents(line.amountMinor);
-      check(amountMinor > 0);
+      const amountMinor = line.amountMinor;
+      check(typeof amountMinor === "number" && Number.isSafeInteger(amountMinor) && amountMinor !== 0);
       return { name, amountMinor };
     });
     return { id: a.id, before, after, additions };
@@ -75,7 +75,8 @@ export async function importAllocations(db: Firestore, uid: string, file: unknow
           const event = user.collection("financeAllocationEvents").doc();
           tx.create(event, {
             operationId: event.id, accountId: row.id, bucketId: ref.id, deltaMinor: line.amountMinor,
-            reason: "manual_allocation", relatedBucketId: null, note: "Allocation import", effectiveAt: now, createdAt: now,
+            reason: line.amountMinor < 0 ? "manual_release" : "manual_allocation",
+            relatedBucketId: null, note: "Allocation import", effectiveAt: now, createdAt: now,
           });
         }
         return { ...line, previous, amount, create: !bucket };

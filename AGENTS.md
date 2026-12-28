@@ -311,3 +311,20 @@ Possible future areas include:
 Do not architect prematurely for features that do not exist.
 
 Instead, keep current modules sufficiently decoupled that new modules can be introduced cleanly.
+
+## Finance verification
+
+Deterministic automated tests are authoritative for financial logic. Keep business
+rules deterministic and include tests and regression coverage for affected behavior.
+Cover relevant precision, negative balances, leap days and time zone boundaries.
+Reuse and expand shared typed synthetic fixtures where practical.
+
+For new finance features including Spending Tracker, provide development-only previews
+where useful. Use them to check interactions, calculations and responsive layouts.
+Keep synthetic state isolated from real records. Run standard repository checks and
+report results and unresolved blockers.
+
+Local AI QA through `finance-qa` is experimental. Invoke it only on explicit request.
+Availability, runtime and verdicts never gate verification. Independently verify
+findings before changing code and add deterministic regression tests for confirmed
+defects wherever practical. See docs/finance-qa.md.
