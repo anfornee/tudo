@@ -72,7 +72,15 @@ export interface RouteCursorResolver {
 }
 
 /** Aligns route geometry with samples, including old sidecars without GPS fields. */
-export function createRouteCursorResolver(segments: RideRoute, samples: RideSample[]): RouteCursorResolver {
+export function createRouteCursorResolver(segments: RideRoute, samples: RideSample[], recordedOnly = false): RouteCursorResolver {
+  const sampleByPosition = new Map<string, number>();
+  if (recordedOnly) {
+    samples.forEach(({ longitude, latitude }, index) => {
+      if (longitude != null && latitude != null) {
+        sampleByPosition.set(`${longitude},${latitude}`, index);
+      }
+    });
+  }
   const points: IndexedRoutePoint[] = [];
   let totalRouteDistance = 0;
   for (const segment of segments) {
@@ -141,6 +149,10 @@ export function createRouteCursorResolver(segments: RideRoute, samples: RideSamp
     cursorAt(longitude, latitude) {
       const routeIndex = nearestPointIndex(longitude, latitude);
       if (routeIndex == null || !samples.length || totalRouteDistance <= 0) return null;
+      if (recordedOnly) {
+        const index = sampleByPosition.get(points[routeIndex].coordinate.join(","));
+        return index == null ? null : cursorFromSample(samples[index], index);
+      }
       const fraction = points[routeIndex].distanceMiles / totalRouteDistance;
       const sampleIndex = maximumSampleDistance > 0
         ? nearestRideSampleIndex(samples, fraction * maximumSampleDistance, "distanceMiles")
@@ -150,6 +162,7 @@ export function createRouteCursorResolver(segments: RideRoute, samples: RideSamp
     coordinateAt(cursor) {
       const sample = samples[cursor.sampleIndex];
       if (sample?.longitude != null && sample.latitude != null) return [sample.longitude, sample.latitude];
+      if (recordedOnly) return null;
       if (totalRouteDistance <= 0) return points[0]?.coordinate ?? null;
       const distanceFraction = maximumSampleDistance > 0 && cursor.distanceMiles != null
         ? cursor.distanceMiles / maximumSampleDistance

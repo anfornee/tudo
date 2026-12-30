@@ -248,5 +248,55 @@ passed. The rider saw the ride signed in. Readback found one matching ID, a
 byte-identical original and 83 samples with matching timestamps and power.
 All 83 source records omitted cadence. Missing readings stay missing.
 
-Next verify a cadence-bearing recording, the deployed body-size limit and
-signed-in virtual map display. Confirm sensor coverage before comparing values.
+### Recorded Night City rides
+
+Open an existing CyberCycle ride in Rides. The owner-scoped original file
+request supplies both geometry and map selection in one decode. No reimport,
+migration or summary flag is required. Garmin JS decodes FILE_ID product_name
+as `fileIdMesgs[0].productName` (CyberCycle), and the first SESSION as
+`sport: "cycling"`, `subSport: "virtualActivity"`. Other FIT and GPX rides
+use the normal Earth style. Treat these identifiers as display hints only.
+
+Use the saved semicircles directly after conversion to degrees. GPS gaps break
+the line and hide the marker for the missing chart position. A ride with no
+drawable segment has no route card. The older ocean-origin experiments used an
+incompatible origin. There is no reliable version flag to repair them. No
+offset, street matching or inferred GPS is applied.
+
+By default the recorded track uses a dark tile-free background. The same-origin
+MapLibre worker comes from the installed package at `/map-worker.mjs`. Once
+the app, worker and track are loaded, tile failures leave zoom and the shared
+chart cursor usable. Opening a private original still requires access to Tudo.
+
+#### Enable an authorized local basemap
+
+1. Supply a licensed 256 px XYZ PNG pyramid at
+   `public/night-city/{z}/{x}/{y}.png` for native zooms 11–19, or mount
+   equivalent files at a same-origin directory. Keep private assets outside
+   source control and deployment bundles. Never put FIT files in public.
+2. Set `NEXT_PUBLIC_NIGHT_CITY_TILE_PATH=/night-city` before starting Next
+   or building. Use a root-relative directory without a trailing slash.
+   Follow [local development](local-development.md) for emulators and sign in
+   as the local owner of a saved fixture. Hosted accounts are separate.
+3. Open the ride, switch between dark and original colors, hover the line,
+   then move across Power or use its arrow keys. Block the directory and
+   reload to verify track-only display. Unset the variable and restart to
+   disable all Night City raster requests.
+
+[Navigator](https://nightcitynavigator.com/) layer U (NCNCarto) currently
+uses `tile.nightcitynavigator.com/nightcity/{z}/{x}/{y}.png`. The
+[license](https://nightcitynavigator.com/copyright) covers original data
+under ODbL with contributor credit and share-alike requirements for adapted
+databases. CD PROJEKT RED owns game data. No public grant or traffic quota
+was identified for hosted tile use. Keep hosted access disabled pending
+explicit service permission, request limits, caching terms, rights to serve
+imagery and any additional attribution. XYZ requests reveal the viewed area.
+Use a trusted same-origin host without third-party forwarding or redirects.
+
+### Display roadmap
+
+Local Chrome checks used a private four-tile Navigator mosaic at z18. The
+83-record U-turn and 85-record Climb 1419 follow the bend and exit with some
+approach offset. Climb had 71 positive cadence readings, peak 94 rpm.
+Next check signed-in display with approved coverage, the deployed body-size
+limit and hosted cadence readback. Route planning remains separate.

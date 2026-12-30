@@ -5,6 +5,11 @@ import type { RideSource } from "@/lib/rides/types";
 type RoutePoint = [longitude: number, latitude: number];
 export type RideRoute = RoutePoint[][];
 
+export interface RecordedRoute {
+  segments: RideRoute;
+  nightCity: boolean;
+}
+
 function appendPoint(segment: RoutePoint[], longitude: number, latitude: number) {
   if (!Number.isFinite(longitude) || Math.abs(longitude) > 180 ||
       !Number.isFinite(latitude) || Math.abs(latitude) > 90) {
@@ -17,24 +22,34 @@ function appendPoint(segment: RoutePoint[], longitude: number, latitude: number)
   }
 }
 
-export async function readRideRoute(file: File, source: RideSource): Promise<RideRoute> {
+export async function readRideRoute(file: File, source: RideSource): Promise<RecordedRoute> {
   const segments: RideRoute = [];
 
+  let nightCity = false;
   if (source === "fit") {
-    const { recordMesgs = [] } = decodeFitActivity(await file.arrayBuffer());
+    const { recordMesgs = [], fileIdMesgs, sessionMesgs } = decodeFitActivity(await file.arrayBuffer());
+    const session = sessionMesgs?.[0];
+    nightCity = fileIdMesgs?.[0]?.productName === "CyberCycle"
+      && session?.sport === "cycling" && session.subSport === "virtualActivity";
     const degreesPerSemicircle = 180 / 2 ** 31;
-    const segment: RoutePoint[] = [];
+    let segment: RoutePoint[] = [];
+    segments.push(segment);
     for (const record of recordMesgs) {
       const { positionLong, positionLat } = record;
       if (positionLong == null || positionLat == null ||
-          positionLong === 0x7fffffff || positionLat === 0x7fffffff) continue;
+          positionLong === 0x7fffffff || positionLat === 0x7fffffff) {
+        if (nightCity && segment.length) {
+          segment = [];
+          segments.push(segment);
+        }
+        continue;
+      }
       appendPoint(
         segment,
         positionLong * degreesPerSemicircle,
         positionLat * degreesPerSemicircle,
       );
     }
-    segments.push(segment);
   } else {
     let parent: Element | null = null;
     let segment: RoutePoint[] = [];
@@ -52,5 +67,5 @@ export async function readRideRoute(file: File, source: RideSource): Promise<Rid
     }
   }
 
-  return segments.filter((segment) => segment.length >= 2);
+  return { segments: segments.filter((segment) => segment.length >= 2), nightCity };
 }

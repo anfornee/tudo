@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { getOriginalRideFile } from "@/lib/rides/source";
-import type { RideRoute } from "@/lib/rides/route";
+import type { RecordedRoute } from "@/lib/rides/route";
 import type { RideSample } from "@/lib/ride.types";
 import type { RideCursor } from "@/lib/rides/cursor";
 import type { SavedRide } from "@/lib/rides/types";
@@ -14,7 +14,7 @@ const RideRouteMap = dynamic(() => import("./RideRouteMap"), {
 });
 
 export function RideRouteSection({ ride, samples, cursor, onCursorChange }: { ride: SavedRide; samples: RideSample[] | null; cursor: RideCursor | null; onCursorChange: (cursor: RideCursor | null) => void }) {
-  const [result, setResult] = useState<RideRoute>([]);
+  const [result, setResult] = useState<RecordedRoute | null>(null);
   const { id, originalFilePath, originalFileName, source } = ride;
 
   useEffect(() => {
@@ -39,12 +39,12 @@ export function RideRouteSection({ ride, samples, cursor, onCursorChange }: { ri
     return () => controller.abort();
   }, [id, originalFilePath, originalFileName, source]);
 
-  if (result.length === 0) return null;
+  if (!result || result.segments.length === 0) return null;
 
   return (
     <section aria-labelledby="ride-route-heading" className="space-y-3 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
       <h2 id="ride-route-heading" className="text-lg font-semibold">Ride route</h2>
-      <RideRouteMap segments={result} samples={samples} cursor={cursor} onCursorChange={onCursorChange} />
+      <RideRouteMap segments={result.segments} nightCity={result.nightCity} samples={samples} cursor={cursor} onCursorChange={onCursorChange} />
     </section>
   );
 }

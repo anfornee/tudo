@@ -1,8 +1,8 @@
 "use client";
 
-import { Component, useMemo, type ReactNode } from "react";
-import type { LngLatBoundsLike } from "maplibre-gl";
-import { Map, MapControls, MapMarker, MapRoute, MarkerContent } from "@/components/ui/map";
+import { Component, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { LngLatBoundsLike, StyleSpecification } from "maplibre-gl";
+import { Map, MapControls, MapMarker, MapRoute, MarkerContent, useMap } from "@/components/ui/map";
 import type { RideSample } from "@/lib/ride.types";
 import { createRouteCursorResolver, type RideCursor } from "@/lib/rides/cursor";
 import type { RideRoute } from "@/lib/rides/route";
@@ -44,24 +44,89 @@ class MapErrorBoundary extends Component<{ children: ReactNode }, { failed: bool
   }
 }
 
-export default function RideRouteMap({ segments, samples, cursor, onCursorChange }: { segments: RideRoute; samples: RideSample[] | null; cursor: RideCursor | null; onCursorChange: (cursor: RideCursor | null) => void }) {
-  const { lines, bounds } = getMapGeometry(segments);
+// Only request same-origin tiles from an explicitly configured directory.
+const tilePath = process.env.NEXT_PUBLIC_NIGHT_CITY_TILE_PATH;
+const tilesEnabled = tilePath && /^\/[\w-]+(?:\/[\w-]+)*$/.test(tilePath);
+const nightStyle: StyleSpecification = {
+  version: 8,
+  sources: {},
+  layers: [{ id: "background", type: "background", paint: { "background-color": "#101c29" } }],
+};
+const nightStyles = { light: nightStyle, dark: nightStyle };
+
+function NightCityTiles({ dark, onFailure }: { dark: boolean; onFailure: () => void }) {
+  const { map, isLoaded } = useMap();
+
+  // Let the local style finish loading before any potentially slow raster requests.
+  useEffect(() => {
+    if (!map || !isLoaded) return;
+    function handleError(event: object) {
+      if ("sourceId" in event && event.sourceId === "navigator") onFailure();
+    }
+    map.on("error", handleError);
+    map.addSource("navigator", {
+      type: "raster",
+      tiles: [`${window.location.origin}${tilePath}/{z}/{x}/{y}.png`],
+      tileSize: 256,
+      bounds: [-0.1, -0.1, 0.1, 0.1],
+      minzoom: 11,
+      maxzoom: 19,
+    });
+    const firstOverlay = map.getStyle().layers.find(layer => layer.type !== "background");
+    map.addLayer({ id: "streets", type: "raster", source: "navigator" }, firstOverlay?.id);
+    return () => {
+      map.off("error", handleError);
+      if (map.getLayer("streets")) map.removeLayer("streets");
+      if (map.getSource("navigator")) map.removeSource("navigator");
+    };
+  }, [map, isLoaded, onFailure]);
+
+  useEffect(() => {
+    if (!map || !isLoaded) return;
+    map.setPaintProperty("streets", "raster-brightness-max", dark ? 0.42 : 1);
+    map.setPaintProperty("streets", "raster-contrast", dark ? 0.25 : 0);
+    map.setPaintProperty("streets", "raster-saturation", dark ? -0.45 : 0);
+  }, [map, isLoaded, dark]);
+  return null;
+}
+
+export default function RideRouteMap({ segments, nightCity, samples, cursor, onCursorChange }: { segments: RideRoute; nightCity: boolean; samples: RideSample[] | null; cursor: RideCursor | null; onCursorChange: (cursor: RideCursor | null) => void }) {
+  const { lines, bounds } = useMemo(() => getMapGeometry(segments), [segments]);
+  const [dark, setDark] = useState(true);
+  const [failed, setFailed] = useState(false);
   const routeCursor = useMemo(
-    () => samples?.length ? createRouteCursorResolver(segments, samples) : null,
-    [samples, segments],
+    () => samples?.length ? createRouteCursorResolver(segments, samples, nightCity) : null,
+    [samples, segments, nightCity],
   );
   const cursorCoordinate = cursor && routeCursor?.coordinateAt(cursor);
 
+  const handleFailure = useCallback(() => setFailed(true), []);
   return (
     <MapErrorBoundary>
+      {nightCity && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="font-medium">Night City · CyberCycle</span>
+          {tilesEnabled && !failed ? (
+            <button type="button" className="min-h-11 rounded-md border px-3 hover:bg-muted"
+              onClick={() => setDark(!dark)}>
+              {dark ? "Show original colors" : "Show dark map"}
+            </button>
+          ) : (
+            <span role="status" className="text-muted-foreground">
+              {failed ? "Map tiles unavailable · Track only" : "Track only"}
+            </span>
+          )}
+        </div>
+      )}
       <div className="overflow-hidden rounded-lg border bg-muted" style={{ height: "clamp(18rem, 50vw, 24rem)" }}>
-        <Map bounds={bounds} fitBoundsOptions={{ padding: 32, maxZoom: 16 }} scrollZoom={false} renderWorldCopies>
+        <Map styles={nightCity ? nightStyles : undefined} bounds={bounds} fitBoundsOptions={{ padding: 32, maxZoom: nightCity ? 18 : 16 }} scrollZoom={false} renderWorldCopies>
+          {nightCity && tilesEnabled && !failed && <NightCityTiles dark={dark} onFailure={handleFailure} />}
           <MapControls showZoom />
           {lines.map((coordinates, index) => (
             <MapRoute
               key={index}
               coordinates={coordinates}
-              color="#e44d2e"
+              color={nightCity ? "#ff4e37" : "#e44d2e"}
               width={4}
               opacity={1}
               interactive={Boolean(routeCursor)}
@@ -81,6 +146,11 @@ export default function RideRouteMap({ segments, samples, cursor, onCursorChange
           )}
         </Map>
       </div>
+      {nightCity && tilesEnabled && (
+        <p className="text-xs leading-5 text-muted-foreground">
+          © <a href="https://nightcitynavigator.com/copyright" rel="noreferrer" target="_blank" className="underline">Night City Navigator and contributors</a> (ODbL) · Game data © CD PROJEKT RED
+        </p>
+      )}
     </MapErrorBoundary>
   );
 }
