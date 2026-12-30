@@ -240,7 +240,13 @@ Losing writers remove their own artifacts. An uncertain Firestore response may
 leave unreferenced objects for later cleanup. Browser imports retain their
 existing review flow and separate IDs.
 
-Roadmap progress: isolated Firebase loopback verified concurrent imports, retry,
-revocation, invalid data, interrupted sidecar cleanup and retained original.
-Next check the deployed request limit, real pairing and the signed-in ride page.
-Virtual map display stays pending.
+### Import roadmap
+
+Completed emulator checks covered concurrency, retry, revocation, malformed FIT
+and interrupted sample storage. Hosted pairing and explicit Night City upload
+passed. The rider saw the ride signed in. Readback found one matching ID, a
+byte-identical original and 83 samples with matching timestamps and power.
+All 83 source records omitted cadence. Missing readings stay missing.
+
+Next verify a cadence-bearing recording, the deployed body-size limit and
+signed-in virtual map display. Confirm sensor coverage before comparing values.
