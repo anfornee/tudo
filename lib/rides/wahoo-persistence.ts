@@ -13,11 +13,11 @@ function rideDocument(uid: string, rideId: string) {
   return getFirestore(adminAuth.app).collection("users").doc(uid).collection("rides").doc(rideId);
 }
 
-export async function hasWahooRide(uid: string, rideId: string) {
+export async function hasImportedRide(uid: string, rideId: string) {
   return (await rideDocument(uid, rideId).get()).exists;
 }
 
-export async function saveWahooRide(uid: string, rideId: string, processed: ProcessedRide) {
+export async function saveImportedRide(uid: string, rideId: string, processed: ProcessedRide) {
   const riderProfile = await getServerRiderProfile(uid);
   const bucketName = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ??
     (isFirebaseEmulatorEnvironment ? `${localFirebaseProjectId}.firebasestorage.app` : undefined);
@@ -89,7 +89,7 @@ export async function saveWahooRide(uid: string, rideId: string, processed: Proc
     await processRideAnalytics(uid, rideId);
   } catch (error) {
     // Import success is independent from derived analytics; a later retry or
-    // backfill can recover without downloading the Wahoo activity again.
-    console.error("Wahoo ride saved but analytics processing failed", { rideId, error });
+    // backfill can recover without downloading the original activity again.
+    console.error("Imported ride saved but analytics processing failed", { rideId, error });
   }
 }

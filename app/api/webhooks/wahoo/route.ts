@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { MAX_RIDE_FILE_SIZE, processRideFile } from "@/lib/rides/import";
 import { resolveTudoUidForWahooUser } from "@/lib/rides/wahoo-connection";
-import { hasWahooRide, saveWahooRide } from "@/lib/rides/wahoo-persistence";
+import { hasImportedRide, saveImportedRide } from "@/lib/rides/wahoo-persistence";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -99,7 +99,7 @@ export async function POST(request: Request) {
     const tudoUid = await resolveTudoUidForWahooUser(wahooUserId);
     if (!tudoUid) return new Response(null, { status: 200 });
     const rideId = `wahoo-${workoutId}`;
-    if (!(await hasWahooRide(tudoUid, rideId))) {
+    if (!(await hasImportedRide(tudoUid, rideId))) {
       const download = await fetch(url, {
         cache: "no-store",
         redirect: "error",
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
       if (!download.ok) throw new Error("Wahoo FIT download failed");
       const bytes = await readBytes(download.body, MAX_RIDE_FILE_SIZE);
       const ride = await processRideFile(new File([bytes], `${rideId}.fit`));
-      await saveWahooRide(tudoUid, rideId, ride);
+      await saveImportedRide(tudoUid, rideId, ride);
     }
     return new Response(null, { status: 200 });
   } catch {

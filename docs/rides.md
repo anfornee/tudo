@@ -217,3 +217,30 @@ Automatic import begins with webhook events received after authorization; it
 does not backfill workout history. Wahoo also does not expose completed workout
 data originating from third-party applications. Previously completed rides can
 still be imported through Tudo's manual upload flow.
+
+## CyberCycle import and roadmap
+
+In a trusted Tudo admin terminal with Application Default Credentials for the
+target project, set FIREBASE_PROJECT_ID to that project. Look up the rider's
+Firebase Authentication UID. Run `node cybercycle.mjs pair UID`. Copy the one-time
+terminal output into the rider's private ~/.cybercycle/import.key on the PC.
+Avoid terminal transcripts. Pair again to rotate, or run `node cybercycle.mjs revoke UID`
+to stop future imports. Keep admin credentials on the admin machine.
+For local development point Auth and Firestore at the same emulators as Tudo
+(FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 and FIRESTORE_EMULATOR_HOST=127.0.0.1:8080)
+and use an emulator user. Use a separate local key.
+
+POST /api/rides/import takes one multipart file named file (.fit, up to 10 MiB
+subject to hosting limits) and a Bearer UID.secret. Only this handler checks
+the private SHA-256 digest under users/{uid}/privateIntegrations/cybercycle.
+It grants import only. Owner and ride ID come from the verified credential
+and original bytes. A retry returns the same id and path. The shared server
+importer stages separate upload directories and creates one summary atomically.
+Losing writers remove their own artifacts. An uncertain Firestore response may
+leave unreferenced objects for later cleanup. Browser imports retain their
+existing review flow and separate IDs.
+
+Roadmap progress: isolated Firebase loopback verified concurrent imports, retry,
+revocation, invalid data, interrupted sidecar cleanup and retained original.
+Next check the deployed request limit, real pairing and the signed-in ride page.
+Virtual map display stays pending.
