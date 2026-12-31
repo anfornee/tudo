@@ -45,7 +45,7 @@ class MapErrorBoundary extends Component<{ children: ReactNode }, { failed: bool
 }
 
 // Only request same-origin tiles from an explicitly configured directory.
-const tilePath = process.env.NEXT_PUBLIC_NIGHT_CITY_TILE_PATH;
+const tilePath = process.env.NEXT_PUBLIC_NIGHT_CITY_TILE_PATH ?? "/night-city/v1";
 const tilesEnabled = tilePath && /^\/[\w-]+(?:\/[\w-]+)*$/.test(tilePath);
 const nightStyle: StyleSpecification = {
   version: 8,
@@ -147,9 +147,12 @@ export default function RideRouteMap({ segments, nightCity, samples, cursor, onC
         </Map>
       </div>
       {nightCity && tilesEnabled && (
-        <p className="text-xs leading-5 text-muted-foreground">
-          © <a href="https://nightcitynavigator.com/copyright" rel="noreferrer" target="_blank" className="underline">Night City Navigator and contributors</a> (ODbL) · Game data © CD PROJEKT RED
-        </p>
+        <div className="text-xs leading-5 text-muted-foreground">
+          <p>
+          © <a href="https://nightcitynavigator.com/copyright" rel="noreferrer" target="_blank" className="underline">Night City Navigator and contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noreferrer" target="_blank" className="underline">ODbL 1.0</a> · <a href="/night-city.osm.gz" download className="underline">Map data</a>
+          </p>
+          <p>Game data © CD PROJEKT RED. Unofficial fan work. CD PROJEKT RED does not endorse this map.</p>
+        </div>
       )}
     </MapErrorBoundary>
   );

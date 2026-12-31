@@ -263,40 +263,70 @@ drawable segment has no route card. The older ocean-origin experiments used an
 incompatible origin. There is no reliable version flag to repair them. No
 offset, street matching or inferred GPS is applied.
 
-By default the recorded track uses a dark tile-free background. The same-origin
-MapLibre worker comes from the installed package at `/map-worker.mjs`. Once
-the app, worker and track are loaded, tile failures leave zoom and the shared
-chart cursor usable. Opening a private original still requires access to Tudo.
+#### Self-hosted street map
 
-#### Enable an authorized local basemap
+The default map is dark. **Show original colors** switches just the raster
+paint. Everything comes from Tudo, including the MapLibre worker at
+`/map-worker.mjs`. Once the app, worker and route are loaded, a failed tile
+leaves the track, zoom controls and chart cursor available. Loading the
+original still needs the owner's signed-in connection.
 
-1. Supply a licensed 256 px XYZ PNG pyramid at
-   `public/night-city/{z}/{x}/{y}.png` for native zooms 11–19, or mount
-   equivalent files at a same-origin directory. Keep private assets outside
-   source control and deployment bundles. Never put FIT files in public.
-2. Set `NEXT_PUBLIC_NIGHT_CITY_TILE_PATH=/night-city` before starting Next
-   or building. Use a root-relative directory without a trailing slash.
-   Follow [local development](local-development.md) for emulators and sign in
-   as the local owner of a saved fixture. Hosted accounts are separate.
-3. Open the ride, switch between dark and original colors, hover the line,
-   then move across Power or use its arrow keys. Block the directory and
-   reload to verify track-only display. Unset the variable and restart to
-   disable all Night City raster requests.
+The browser requests `/night-city/v1/{z}/{x}/{y}.png`. The endpoint serves
+public static map imagery. Requests contain only zoom and tile indices.
+Tile paths indicate a viewed area. Keep the host same-origin and avoid
+third-party forwarding. No session, FIT file, record ID or sample is needed
+to serve a tile. Tudo's normal owner checks still guard all ride data.
 
-[Navigator](https://nightcitynavigator.com/) layer U (NCNCarto) currently
-uses `tile.nightcitynavigator.com/nightcity/{z}/{x}/{y}.png`. The
-[license](https://nightcitynavigator.com/copyright) covers original data
-under ODbL with contributor credit and share-alike requirements for adapted
-databases. CD PROJEKT RED owns game data. No public grant or traffic quota
-was identified for hosted tile use. Keep hosted access disabled pending
-explicit service permission, request limits, caching terms, rights to serve
-imagery and any additional attribution. XYZ requests reveal the viewed area.
-Use a trusted same-origin host without third-party forwarding or redirects.
+Leave `NEXT_PUBLIC_NIGHT_CITY_TILE_PATH` unset for the bundled city. Set it
+to an empty string at build time for track only, or to an authorized
+same-origin directory such as `/local-xyz` for an alternative Navigator
+render. Rebuild after changing the setting. Existing saved rides use the new
+map on next open. No Firebase writes or re-analysis are needed.
+
+#### Coverage and provenance
+
+The v1 snapshot uses [Night City Navigator's map export](https://nightcitynavigator.com/api/0.6/map?bbox=-0.1,-0.1,0.1,0.1)
+for the Carto project extent, ±0.1° on both axes. It includes 39,790 nodes,
+4,211 ways and 57 relations. Coverage reflects the community database.
+Unmapped areas can be empty. No live Navigator tile requests are required.
+
+Map data © Night City Navigator and contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+[Source and terms](https://nightcitynavigator.com/copyright). The linked
+`public/night-city.osm.gz` supplies the OSM input with editor identity and
+edit history metadata stripped. Game data © CD PROJEKT RED. This is an
+unofficial fan work, neither approved nor endorsed by CD PROJEKT RED.
+The owner confirmed permission for hosted Tudo. Recheck terms before other uses.
+
+The local render uses [Navigator Carto](https://github.com/ceepu45/nightcitynavigator-carto/tree/a2981889)
+with CartoCSS 1.2.0 and Mapnik 4.4.0. Project coordinates to EPSG:3857.
+Use GeoJSON layers for district and subdistrict names, streets, bridges,
+tunnels, street names, land cover, waterways, water polygons and buildings.
+Use DejaVu Sans Book for text. This subset omits some POIs and minor symbols.
+The data export is independent of the private FIT files.
+
+#### Updating and testing the pyramid
+
+- Render 256 px Web Mercator XYZ tiles at z11–19. The v1 render uses 8×8
+  metatiles with a 96 px margin, cropped to individual indexed PNGs.
+- `data/night-city/v1.bin` starts with one table per ascending zoom. At z,
+  set r = ceil(2^z × 0.100001 / 360). Each table is a 2r by 2r grid with
+  top-left X and Y both 2^(z−1) − r. Each row-major entry is a pair of
+  little-endian uint32 values giving absolute byte offset and byte count.
+  Identical PNGs share the same payload. The 114,056 slots reference
+  9,172 distinct PNGs. Keep the archive server-side and include it in
+  the route's file trace in next.config.ts.
+- Bump the URL version with each new archive because tile URLs are immutable.
+  Refresh the source download and credits together. Check
+  `/night-city/v1/18/131072/131087.png` for a 256 px PNG and invalid
+  coordinates for HTTP 404. Verify the ODbL link and map download.
+- Open a saved ride, toggle colors, hover the line, move across Power and
+  test the arrow keys. Block the tile path and reload to check the fallback.
+  [Local development](local-development.md) uses separate emulator accounts.
 
 ### Display roadmap
 
-Local Chrome checks used a private four-tile Navigator mosaic at z18. The
-83-record U-turn and 85-record Climb 1419 follow the bend and exit with some
-approach offset. Climb had 71 positive cadence readings, peak 94 rpm.
-Next check signed-in display with approved coverage, the deployed body-size
-limit and hosted cadence readback. Route planning remains separate.
+Local Chrome checks used Tudo's own tile endpoint for both recorded rides.
+The 83-record U-turn and 85-record Climb 1419 follow the bend and exit with
+some approach offset. Five missing positions split the climb into six lines.
+Next verify signed-in coverage across districts, deployed body-size limits and
+hosted cadence readback. Route planning remains separate.
